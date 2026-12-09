@@ -1,6 +1,8 @@
-# Architecture, Theory & Enterprise Notes
+# Visual Architecture Flows & Enterprise Notes
 
-Central hub for **system architecture, engine internals, visual diagrams, and certification/interview prep** (no basic Python/SQL syntax — those live in `repo2`).
+Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, and concise architecture references (no long theory essays; basic Python/SQL syntax lives in `repo2`).
+
+- **Visual Standard**: Powered by [`.agents/skills/shivam-svg-graphics/SKILL.md`](.agents/skills/shivam-svg-graphics/SKILL.md) (handcrafted dark-UI SVG/HTML flowcharts & animations).
 
 ## Domains
 

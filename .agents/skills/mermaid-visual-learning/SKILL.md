@@ -29,11 +29,12 @@ Use this skill when someone wants to learn an unfamiliar subject and a visual ma
 
 Adapt this outline to the request; omit sections that would add no value:
 
-1. **Goal** — a one-sentence learning outcome.
-2. **Visual map** — a fenced `mermaid` code block.
-3. **How to read it** — a short, plain-language walkthrough tied to the diagram.
-4. **Key terms** — a small glossary for terms the learner needs.
-5. **Try it** — a concrete example and a quick understanding check.
+1. **Visual-First Notes Mode (Default for Study Notes)**: Show **only focused Mermaid visuals** (3–5 per file, one per concept) with **2 full lines (~200–240 characters, ~35–45 words)** of crisp, high-signal engineering explanation directly below each diagram—no bloated paragraphs or giant tables, and don't leave explanations under-filled.
+2. **Guided Lesson Mode (Interactive Teaching)**:
+   - **Goal** — a one-sentence learning outcome.
+   - **Visual map** — a fenced `mermaid` code block.
+   - **How to read it** — up to 2 full lines (or a brief walkthrough) tied to the diagram.
+   - **Try it** — a concrete example and a quick understanding check when requested.
 
 For broad subjects, begin with a small roadmap and teach one useful slice at a time. Avoid presenting a huge diagram or pretending a brief overview is exhaustive. For a narrow subject, keep the lesson focused and concise.
 

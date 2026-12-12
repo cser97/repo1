@@ -8,8 +8,8 @@ Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, an
 
 | Folder | Focus | Status |
 | :--- | :--- | :--- |
-| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800) | Planned |
-| [`ai_engineering/`](ai_engineering/README.md) | Transformers, RAG architecture, agentic/multi-agent systems, guardrails & evals | Planned |
+| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800) | Ready (28 visual guides) |
+| [`ai_engineering/`](ai_engineering/README.md) | RAG, hybrid search, ReAct/multi-agent, MCP, guardrails, caching, serving & evals | Ready (6 visual guides) |
 | [`apis/`](apis/README.md) | REST architecture, OAuth2/OIDC flows, cursor pagination, webhooks, rate limiting | Planned |
 
 ### Azure Sub-Tracks (`azure/`)

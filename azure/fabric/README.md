@@ -1,10 +1,12 @@
-# Microsoft Fabric — Architecture & DP-600 Plan
+# Microsoft Fabric Learning Index for Data Engineers
 
-**Scope**: OneLake unified storage, compute engine selection, Direct Lake mechanics, and DP-600 exam architecture.
+Visual-first architecture notes covering OneLake, Shortcuts, V-Order, engine selection, Direct Lake mechanics, ingestion, security, capacity smoothing, CI/CD, and DP-600 optimization. Copy-pasteable syntax lives in [`repo2/fabric/`](https://github.com/cser97/repo2/tree/main/fabric).
 
-## Planned Topics
-- [ ] **OneLake & Shortcuts**: Unified Delta-Parquet storage, cross-cloud shortcuts, V-Order compression
-- [ ] **Engine Selection**: Lakehouse (Spark/SQL endpoint) vs Warehouse (T-SQL) vs Eventhouse (KQL) decision matrix
-- [ ] **Direct Lake Mode**: Framing/transcoding vs Import vs DirectQuery, fallback triggers, cache warming
-- [ ] **Pipelines & Governance**: Dataflows Gen2 vs Pipelines vs Notebooks, RLS/OLS/CLS, workspace roles
-- [ ] **DP-600 Prep**: Exam scenario patterns, capacity sizing (CU), and semantic model optimization
+## Learning Path
+
+1. [OneLake, Shortcuts & V-Order Storage](01_onelake_shortcuts_and_vorder.md)
+2. [Lakehouse vs Warehouse vs Eventhouse](02_lakehouse_warehouse_and_eventhouse.md)
+3. [Direct Lake vs Import vs DirectQuery](03_direct_lake_vs_import_and_directquery.md)
+4. [Ingestion: Dataflows Gen2, Pipelines, Notebooks & Mirroring](04_ingestion_dataflows_pipelines_and_notebooks.md)
+5. [Security, Workspace Roles & Governance](05_security_workspace_roles_and_governance.md)
+6. [Capacity Units (CUs), CI/CD & DP-600 Optimization](06_capacity_cus_cicd_and_dp600_optimization.md)

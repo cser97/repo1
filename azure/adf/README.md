@@ -1,9 +1,13 @@
-# Azure Data Factory (ADF) — Architecture & Ingestion Plan
+# Azure Data Factory (ADF) Learning Index for Data Engineers
 
-**Scope**: Hybrid enterprise ingestion, integration runtimes, orchestration patterns, and cost/throughput tuning.
+Visual-first architecture notes covering hybrid ingestion, networking, parameterization, metadata-driven orchestration, Copy Activity tuning, monitoring, and CI/CD.
 
-## Planned Topics
-- [ ] **Integration Runtimes**: Azure IR vs Self-Hosted IR (SHIR) networking, Private Endpoints, Managed VNet
-- [ ] **Control Flow & Triggers**: Schedule vs Tumbling Window vs Event triggers, metadata-driven dynamic pipelines
-- [ ] **Data Movement & Tuning**: Copy Activity DIU sizing, parallel copy, staging via ADLS, fault tolerance
-- [ ] **Error Handling & CI/CD**: Retry policies, dead-letter logging, ARM template vs `azdatafactory` deployment
+## Learning Path
+
+1. [Integration Runtimes & Networking](01_integration_runtimes_and_networking.md)
+2. [Linked Services, Datasets & Parameterization](02_linked_services_datasets_and_parameters.md)
+3. [Triggers & Metadata-Driven Orchestration](03_triggers_and_metadata_driven_orchestration.md)
+4. [Copy Activity Tuning, Staging & Fault Tolerance](04_copy_activity_tuning_and_staging.md)
+5. [Error Handling, Monitoring & Alerts](05_error_handling_monitoring_and_alerts.md)
+6. [ADF CI/CD, ARM Templates & Deployment](06_adf_cicd_arm_and_deployment.md)
+7. [Hands-On Example: ADF ADLS Gen2 → Azure SQL CI/CD (in `repo2`)](https://github.com/cser97/repo2/tree/main/devops/example1/adf-devops-cicd)

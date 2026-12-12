@@ -2,10 +2,12 @@
 
 Architecture notes, engine internals, and certification prep across Azure & Microsoft data services.
 
+- **Start Here**: [`azure_high_level_architecture.md`](azure_high_level_architecture.md) — standalone visual map of ADF, ADLS/OneLake, Databricks, Fabric, Azure SQL DB, DevOps, mechanisms, and roles.
+
 | Track | Focus | Status |
 | :--- | :--- | :--- |
-| [`databricks/`](databricks/README.md) | Unity Catalog, Delta Lake internals, Catalyst/AQE, Lakeflow/DLT, MLOps | Planned |
-| [`fabric/`](fabric/README.md) | OneLake, Direct Lake, Lakehouse vs Warehouse, V-Order, DP-600 | Planned |
-| [`adf/`](adf/README.md) | Self-Hosted IR (SHIR), hybrid ingestion, tumbling windows, parameterization | Planned |
+| [`databricks/`](databricks/README.md) | Unity Catalog, Delta Lake internals, Catalyst/AQE, Lakeflow/DLT, MLOps | Ready (6 visual guides) |
+| [`fabric/`](fabric/README.md) | OneLake, Direct Lake, Lakehouse vs Warehouse, V-Order, DP-600 | Ready (6 visual guides) |
+| [`adf/`](adf/README.md) | Self-Hosted IR (SHIR), hybrid ingestion, tumbling windows, parameterization | Ready (6 visual guides) |
 | [`azure_devops/`](azure_devops/README.md) | Multi-stage YAML pipelines, GitOps, branch policies, `.dacpac` & DABs CI/CD | Ready (6 visual guides) |
-| [`azure_sql/`](azure_sql/README.md) | DP-800 architecture, security/concurrency internals, DiskANN & SQL AI | Planned |
+| [`azure_sql/`](azure_sql/README.md) | DP-800 architecture, security/concurrency internals, DiskANN & SQL AI | Ready (3 visual guides) |

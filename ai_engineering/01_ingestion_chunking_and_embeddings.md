@@ -38,12 +38,20 @@ Chunk too **small** and you lose surrounding context; chunk too **large** and un
 
 ```mermaid
 flowchart TD
-    C[/"Text Chunk / User Query"/] --> D["Dense Embedding Vector<br/>(e.g. 1536D float meaning coords)"]
-    C --> S["Sparse Keyword Vector<br/>(BM25 / TF-IDF exact terms)"]
-    D --> M{{"Similarity Metric"}}
-    M -->|"Default for text (angle)"| COS["Cosine Similarity<br/>(Ignores doc length distortion)"]
-    M -->|"Normalized vectors"| DOT["Dot Product"]
-    M -->|"Straight-line distance"| EUC["Euclidean (L2)"]
+    subgraph OFF["1. Offline (Load Docs)"]
+        CHK[/"Each Text Chunk"/] --> D1["Dense Vector (meaning)<br/>e.g. 1536 floats"]
+        CHK --> S1["Sparse / BM25 (exact codes)<br/>e.g. ERR-9021"]
+        D1 --> DB[("Vector / Search DB<br/>(Save both)")]
+        S1 --> DB
+    end
+
+    subgraph ON["2. Online (User Asks)"]
+        Q[/"User Question"/] --> VQ["Convert to same<br/>Dense + Sparse vectors"]
+        VQ --> CMP{{"Compare with DB<br/>Cosine angle + BM25"}}
+        CMP --> TOP["Top 3-5 matching chunks<br/>-> Next: File 02 & LLM"]
+    end
+
+    DB --> CMP
 ```
 
-**Dense embeddings** capture meaning ("car crash" ≈ "vehicle collision") while **sparse BM25** catches exact codes (`ERR-9021`, `SKU-44A`) that dense vectors miss. Default to **Cosine Similarity** for text because it measures vector angle rather than raw length, keeping short and long documents fairly comparable.
+**Offline**, each chunk is saved as both a **dense vector** (meaning) and a **sparse/BM25 vector** (exact codes like `ERR-9021`); **online**, the user's question is converted the same way and compared against stored chunks. Default to **Cosine Similarity** (vector angle, ignores length) rather than Dot Product or Euclidean (L2) so short and long chunks compare fairly.

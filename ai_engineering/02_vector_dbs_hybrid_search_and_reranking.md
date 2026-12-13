@@ -1,10 +1,12 @@
 # 02 — Vector DBs, Hybrid Search & Re-Ranking
 
-Visual-first guide to vector indexing algorithms, the pre- vs post-filtering trap, BM25 + Dense Reciprocal Rank Fusion (RRF), and cross-encoder re-ranking.
+Visual-first guide to finding the right chunks fast at scale: picking a vector index, avoiding the filter-starvation trap, and combining keyword + meaning search with re-ranking.
 
 ---
 
 ## 1. Vector Index Algorithms (Exact vs Approximate)
+
+Once you save millions of document chunks as vectors, finding the closest match to a user's question by checking **every single vector** (like a SQL full-table scan) takes seconds — far too slow for a live chat app. A **vector index** works like a shortcut map that trades a tiny bit of accuracy (**98–99% match instead of 100%**) so the database can jump straight to the right neighborhood in milliseconds. The flow below shows which shortcut index to pick based on how many vectors you have and how much RAM you can spend.
 
 ```mermaid
 flowchart TD
@@ -15,11 +17,13 @@ flowchart TD
     HNSW --> QUANT["Quantization (PQ / SQ8 / BQ)<br/>(Compresses vectors 4x-32x)"]
 ```
 
-Use **Flat exact search** for small datasets where 100% accuracy is cheap, and **HNSW** graphs for production millisecond search over millions of vectors. Because HNSW graph edges consume significant RAM, apply **quantization** (`FLOAT16`, `SQ8`, or `PQ`) to cut memory cost dramatically with minimal recall loss.
+**Why this matters in production:** Think of **Flat** as reading every book in the library, **IVFFlat** as grouping books into shelf aisles and checking only the closest 2–3 aisles, and **HNSW** as a fast web of shortcuts jumping directly between similar books. **HNSW** wins on speed, but holding all those shortcut links plus full 32-bit float numbers inside **RAM** makes cloud bills explode — so teams apply **quantization** (rounding each number down to 16-bit, 8-bit, or 1-bit) to shrink memory 4×–32× while keeping search quality almost identical.
 
 ---
 
 ## 2. Pre-Filtering vs Post-Filtering Trap
+
+When a user asks for the **top 10 matches** with a `WHERE` filter (like `InStock = 1`), the *order* of filtering vs. searching decides whether you get 10 rows or almost none.
 
 ```mermaid
 flowchart TD
@@ -28,11 +32,13 @@ flowchart TD
     Q -->|"Pre-Filter (Safe)"| PRE["1. Filter InStock = 1 first<br/>2. Search valid vectors -> 10 rows!"]
 ```
 
-**Post-filtering** grabs the global top `K` vectors and discards rows failing your metadata filter afterward—leaving you with fewer than `K` results (or zero, known as filter starvation). Always **pre-filter** metadata or request a much larger candidate pool before filtering to guarantee complete results.
+**Catch:** **Post-filtering** wastes your top-10 slots on rows you end up throwing away — a failure called **filter starvation**. Always filter metadata first (or pull a much bigger pool like top 100 before filtering) so the user still gets a full top 10.
 
 ---
 
 ## 3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking
+
+Neither meaning search nor keyword search alone is accurate enough for real enterprise docs — this flow runs **both**, merges the winners, and double-checks the top results before calling the LLM.
 
 ```mermaid
 flowchart TD
@@ -45,4 +51,4 @@ flowchart TD
     RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM Context"])
 ```
 
-Pure vector search misses exact IDs like `ERR-9021`, while BM25 misses conceptual synonyms; **Hybrid Search** runs both and blends ranks with **Reciprocal Rank Fusion (RRF)**. A fast bi-encoder fetches the top 20 candidates, then a slower but far more accurate **Cross-Encoder Re-Ranker** scores query + chunk pairs together to pass only the best 3–5 chunks to the LLM.
+**Catch:** We don't run the **Cross-Encoder** on all 10 million chunks because reading query + chunk *together* is slow — we only run it on the **top 20** candidates so the final 3–5 chunks sent to the LLM are rock-solid. *(And **RRF** merges the two lists by **rank position**, so it doesn't matter that BM25 scores and Cosine scores use different scales.)*

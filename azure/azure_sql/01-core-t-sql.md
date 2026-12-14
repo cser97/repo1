@@ -6,6 +6,8 @@ Visual-first architecture and exam concepts for Azure SQL / SQL Server 2025 / Fa
 
 ## 1. Specialized Table Types (Pick by Need)
 
+A standard disk table handles everyday reads and writes well, but breaks down fast when auditors ask what a row looked like last Tuesday, demand proof nobody tampered with it, or ask you to query graph relationships. Instead of hand-rolling fragile triggers or shadow audit tables, pick the built-in table type designed for that job.
+
 ```mermaid
 flowchart TD
     Q(["Need more than a standard disk table?"])
@@ -16,11 +18,13 @@ flowchart TD
     Q -->|"Query lake files"| E[("External Table<br/>ADLS Parquet / CSV")]
 ```
 
-Temporal tables automatically track past row versions via `FOR SYSTEM_TIME AS OF`, whereas Ledger tables cryptographically hash transactions into an external digest to prove even DBAs never altered data. Choose Graph (`MATCH`) for networks, lock-free In-Memory tables for extreme write spikes, and External tables to read ADLS files without moving them.
+**Catch:** Teams often mix up **Temporal** and **Ledger** — Temporal tracks *history* so you can run `FOR SYSTEM_TIME AS OF`, but a DBA could still alter rows without leaving proof, whereas Ledger writes a **cryptographic hash digest** to immutable storage to prove tamper-evidence. Also reserve **In-Memory** tables for real latch/lock contention, because RAM capacity is far more expensive and rigid than disk.
 
 ---
 
 ## 2. Constraints & Auto-Numbering (`IDENTITY` vs `SEQUENCE`)
+
+Trusting application code or AI agents to validate every insert is a losing bet — the moment a batch script or hotfix bypasses the app, bad rows sneak straight into production. Engine-level constraints enforce your business rules at the database door no matter who writes the query.
 
 ```mermaid
 erDiagram
@@ -37,11 +41,13 @@ erDiagram
     }
 ```
 
-Engine-level constraints protect data from every app and AI agent: pair `NOT NULL` with `CHECK` because `NULL > 0` evaluates to Unknown and slips through, and note `DEFAULT` only fires when a column is omitted. Both `IDENTITY` (single table) and `SEQUENCE` (shared across tables) leave numbering gaps whenever transactions roll back.
+**Why this matters in production:** SQL's three-valued logic creates two classic exam traps: `CHECK (Qty > 0)` silently allows `NULL` unless paired with `NOT NULL` (because `NULL > 0` evaluates to Unknown), and `DEFAULT` is skipped if a caller explicitly passes `NULL`. Also never promise gap-free invoice numbers from **`IDENTITY`** or **`SEQUENCE`** — rolled-back transactions always burn a number for concurrency speed.
 
 ---
 
 ## 3. Server-Side Logic, Ranking & Safe Transactions
+
+Putting reusable logic in the wrong SQL object can quietly tank query plans — or leave half-finished money transfers committed when step three throws an error. This map shows which programmable object fits each job and how to wrap multi-step writes so failures roll back cleanly.
 
 ```mermaid
 flowchart TD
@@ -53,11 +59,13 @@ flowchart TD
     V --> W["Window OVER() keeps all rows<br/>ROW_NUMBER (1,2,3) | RANK (1,1,3) | DENSE_RANK (1,1,2)"]
 ```
 
-Inline Table-Valued Functions (iTVFs) outperform scalar UDFs because the optimizer merges them directly into the outer query, while `WITH SCHEMABINDING` locks base tables so schema changes cannot break views. For multi-step writes, pair `SET XACT_ABORT ON` with `TRY...CATCH`, check `XACT_STATE() <> 0` before `ROLLBACK`, and re-raise errors cleanly with `THROW;`.
+**Catch:** Always prefer an **Inline TVF** over a scalar or multi-statement UDF — the optimizer merges it directly into the outer query like a macro instead of invoking it row by row. For writes, `TRY...CATCH` alone does **not** automatically roll back every error class; pairing it with **`SET XACT_ABORT ON`**, checking `XACT_STATE() <> 0`, and re-raising via **`THROW;`** prevents orphaned open transactions that freeze other users.
 
 ---
 
 ## 4. Native JSON Flow (Shred, Build & Index)
+
+Modern APIs send nested JSON payloads that do not fit neatly into flat tables, yet flattening everything into `NVARCHAR(MAX)` and searching with `LIKE '%key%'` forces painful full-table scans. This flow shows which built-in SQL function parses, emits, and indexes JSON depending on the shape you need back.
 
 ```mermaid
 flowchart TD
@@ -69,11 +77,13 @@ flowchart TD
     JSON -->|"Filter & index"| IDX{{"JSON_PATH_EXISTS vs JSON_CONTAINS<br/>Computed Col Index / CREATE JSON INDEX"}}
 ```
 
-Use `JSON_VALUE` for single scalars, `JSON_QUERY` for nested objects or arrays, and `OPENJSON` with `CROSS APPLY` to shred arrays into relational rows you can join or filter. Storing JSON in the native binary `JSON` type speeds reads and enables `CREATE JSON INDEX` (with a clustered PK), while `JSON_PATH_EXISTS` checks key presence and `JSON_CONTAINS` matches values.
+**Catch:** The most common bug is returning `NULL` silently because you used **`JSON_VALUE()`** on an object or array — it only returns scalars, while **`JSON_QUERY()`** returns `{}` or `[]`. In production, avoid parsing JSON blobs in `WHERE` clauses unindexed: either promote hot keys to indexed computed columns or use the native binary **`JSON` type** with **`CREATE JSON INDEX`** (requires a clustered primary key).
 
 ---
 
 ## 5. Choosing the Lightest Text Search & AI Authoring Tool
+
+Throwing vector embeddings or heavy regex at every string filter wastes CPU and money when a simple indexed lookup would finish in microseconds. This decision path starts with the cheapest exact match and steps up to fuzzy or semantic search only when the query actually demands it.
 
 ```mermaid
 flowchart TD
@@ -86,4 +96,4 @@ flowchart TD
     CTX --> RBAC["Enforces existing least-privilege RBAC"]
 ```
 
-Always pick the lightest search operator first: `=` or `LIKE` for simple lookups, native `REGEXP_*` functions for strict formats, and `JARO_WINKLER_SIMILARITY` (prefix-weighted 0–100 score) for typo-tolerant name matching. When using GitHub Copilot or SQL MCP Server, `.github/copilot-instructions.md` supplies naming rules and every query still obeys your login's existing least-privilege RBAC.
+**Why this matters in production:** Leading wildcards like `LIKE '%abc'` and fuzzy functions break normal B-Tree index seeks, so keep high-volume filters on `=` or prefix-only patterns whenever you can. On the AI side, remember that **Copilot instructions** guide naming and style only — they are never a security boundary; real protection always comes from your login's **least-privilege RBAC** in SQL.

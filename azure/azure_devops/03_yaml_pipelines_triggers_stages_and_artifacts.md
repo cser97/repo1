@@ -1,6 +1,9 @@
 # 3. YAML Pipelines: Triggers, Stages & Artifacts
 
 ## 1. YAML Pipeline Hierarchy (Pipeline → Stage → Job → Step)
+
+Azure YAML files feel confusing until you realize every block maps to a specific machine boundary and execution order. Knowing which layers run on fresh VMs versus the same disk prevents frustrating "why did my downloaded file disappear in the next step?" errors.
+
 ```mermaid
 flowchart TD
     P(["Pipeline (azure-pipelines.yml)"]) --> S1[["Stage 1: Build & Validate"]]
@@ -9,11 +12,15 @@ flowchart TD
     S1 --> J2["Job B: Build ADF ARM"]
     J2 --> ST1["Step 1: npm ci"] --> ST2["Step 2: Publish Artifact"]
 ```
-A **Stage** is a logical phase (`Build`, `Dev`, `Prod`) that runs sequentially by default, while **Jobs** inside a stage run in parallel on fresh VMs; **Steps** inside a job share the same agent disk and run one after another.
+
+**Catch:** Because **Jobs** spin up on **brand-new isolated VMs**, a file created in Job A does *not* exist inside Job B unless you explicitly publish and download it as an artifact. Keep tightly coupled actions as **Steps** inside one job to reuse disk cache, and split independent checks (like SQL lint + ADF validation) into parallel jobs for faster feedback.
 
 ---
 
 ## 2. Triggers & Path Filters (`trigger` vs `pr` vs `resources`)
+
+In a monorepo holding SQL, ADF, and Databricks code together, triggering every pipeline on every single commit wastes build minutes and floods your team with noisy runs. Combining path filters with pipeline chaining ensures only the component you actually touched rebuilds and deploys.
+
 ```mermaid
 flowchart LR
     PUSH(["Push to main<br/>paths: adf/**"]) --> CI[["CI Pipeline<br/>(adf-ci.yml)"]]
@@ -21,11 +28,15 @@ flowchart LR
     CI -->|"resources.pipelines<br/>completed"| CD[["CD Pipeline<br/>(adf-cd.yml)"]]
     CRON(["Scheduled cron<br/>nightly 02:00"]) --> CI
 ```
-Use `paths: include:` on `trigger` so editing `sql/` doesn't rebuild `adf/`, use `pr:` triggers for pre-merge validation, and chain `adf-cd.yml` via `resources: pipelines:` so CD fires automatically only when CI succeeds on `main`.
+
+**Catch:** In Azure Repos (Git), the YAML `pr:` block is **ignored** unless you configure **Build Validation** in Branch Policies — a classic gotcha that makes teams think PR checks are broken. Use `resources.pipelines` to decouple CI from CD cleanly so you can re-run a failed deployment without rebuilding from scratch.
 
 ---
 
 ## 3. Build Once, Deploy Many (Immutable Artifacts)
+
+Re-running `npm build` or `dotnet build` separately inside your `dev` and `prod` stages looks harmless — until a dependency upgrades silently between Tuesday's Dev test and Friday's Prod push. Freezing your output once into an immutable artifact guarantees Production receives the exact bytes you tested.
+
 ```mermaid
 flowchart LR
     SRC[/"Git Commit (main)"/] --> BLD[["CI: Validate & Export<br/>(1x Build)"]]
@@ -33,14 +44,19 @@ flowchart LR
     ART -->|"Same exact bits"| DEV[("Deploy Dev")]
     ART -->|"Same exact bits"| PRD[("Deploy Prod")]
 ```
-Never re-compile or re-export from Git in `prod`—build and validate **once** in CI, publish an immutable **Pipeline Artifact** (`PublishPipelineArtifact@1`), and promote that exact tested bundle from `dev` to `prod`.
+
+**Why this matters in production:** Think of the **Pipeline Artifact** like a sealed shipping crate — you pack and inspect it once in CI, then move the exact same crate to Dev, UAT, and Prod while swapping only environment labels (**variable groups**). If a release breaks in Prod, you also have an instant, known-good older artifact to roll back to without rebuilding old Git commits.
 
 ---
 
 ## 4. `deployment` Jobs vs. Standard `job`
+
+You can technically deploy to Production using a plain `job:` block, and it will appear to work — right up until auditors ask who approved the release or which Git commit is currently live. Switching to a `deployment:` job unlocks Azure DevOps's built-in governance and audit trail automatically.
+
 ```mermaid
 flowchart LR
     J["Standard job:<br/>steps only"] -.->|"No Env link / no auto-download"| X["Skips Governance"]
     DJ[["deployment job:<br/>environment: adf-prod<br/>strategy: runOnce"]] -->|"Auto-downloads artifact"| ENV[("Environment Checks<br/>+ Audit History")]
 ```
-Always use a **`deployment:`** job (with `environment:` and `strategy: runOnce:`) for releases instead of a plain `job:`—Azure DevOps automatically downloads your pipeline artifacts, enforces environment approvals, and logs commit-to-prod history.
+
+**Catch:** A plain `job:` **silently bypasses** every approval gate and branch check configured on your Environment. Remember one small behavior difference when switching: `deployment:` jobs **skip checking out the Git repo by default** (and auto-download artifacts into `$(Pipeline.Workspace)`), so add `checkout: self` only if your deploy step also needs helper scripts from Git.

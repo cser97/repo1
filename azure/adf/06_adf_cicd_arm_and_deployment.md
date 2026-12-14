@@ -6,6 +6,8 @@ Visual-first guide to promoting Azure Data Factory safely across Dev, UAT, and P
 
 ## 1. Git Mode (Dev) vs Live Mode (UAT & Prod)
 
+Letting engineers click directly inside UAT or Prod ADF breaks audit trails, invites accidental overwrites, and guarantees "works in Dev, broken in Prod" drift. At the same time, linking all three environments to the same Git branch creates a mess of conflicting publishes. The flow below separates **authoring** (Git Mode) from **execution** (Live Mode) so changes move in one controlled direction.
+
 ```mermaid
 flowchart TD
     DEV["ADF Dev<br/>(Connected to Git repo)"] -->|"Save drafts on feature branch"| PR{{"Pull Request -> main"}}
@@ -14,11 +16,13 @@ flowchart TD
     ART -->|"Approval Gate"| PROD["ADF Prod<br/>(Live mode — NO Git!)"]
 ```
 
-Connect **only the Dev ADF** to your Git repository so engineers collaborate safely on feature branches and validate JSON via pull requests. Keep **UAT and Prod strictly in Live Mode** (no Git link) so the only way changes reach production is through automated, approved Azure DevOps deployments from build artifacts.
+**Why this matters in production:** Only **Dev** connects to Git — **UAT and Prod stay strictly in Live Mode** so every change arrives via an approved CI/CD artifact rather than a manual portal edit. The non-obvious catch is **RBAC permissions**: if engineers still have `Contributor` rights on Prod ADF, someone *will* hotfix a pipeline in the portal during an outage, creating silent drift that gets wiped out on the next ARM deployment.
 
 ---
 
 ## 2. Automated Build & Environment Parameter Overrides
+
+In older ADF setups, engineers had to manually click **Publish** in the Dev UI just to populate the `adf_publish` branch — turning a missed click into a stale deployment. Worse, Dev JSON files point to Dev Key Vaults, Dev storage accounts, and Dev SQL servers that must never leak into Prod. The build flow below generates fresh ARM templates straight from `main` and swaps environment endpoints cleanly at deploy time.
 
 ```mermaid
 flowchart TD
@@ -30,11 +34,13 @@ flowchart TD
     OVR --> DEP
 ```
 
-Modern ADF CI/CD uses the **`@microsoft/azure-data-factory-utils`** npm package inside Azure DevOps to validate pipelines and export ARM templates straight from `main`—removing the need to manually click Publish in Dev. Supply environment-specific values (Key Vault URLs, ADLS accounts, Linked SHIR names) through YAML parameter overrides so one artifact promotes identically across UAT and Prod.
+**Catch:** Using **`@microsoft/azure-data-factory-utils`** builds ARM templates directly from `main`, so one immutable artifact promotes identically through Dev, UAT, and Prod — no manual `Publish` click required. The classic production gotcha is **missing custom parameters**: by default, ADF only parameterizes certain properties (like connection strings). If you hardcode an environment-specific URL, folder name, or Linked SHIR inside an activity, you have to expose it via `arm-template-parameters-definition.json` or Prod will quietly keep talking to Dev.
 
 ---
 
 ## 3. Pre/Post Deployment Script (Safe Trigger Handling)
+
+Even a perfectly valid ARM template will fail in CI/CD the moment it tries to update a trigger that is currently **Started** — Azure refuses to overwrite active triggers mid-schedule. And on top of that, standard incremental ARM deployments **don't delete** pipelines or datasets you removed from Git, leaving zombies behind. The 3-step wrapper below handles both problems safely around every release.
 
 ```mermaid
 flowchart TD
@@ -42,4 +48,4 @@ flowchart TD
     ARM --> POST["3. Post-Deployment Script<br/>(Delete stale objects + Restart triggers)"]
 ```
 
-Azure blocks overwriting an active trigger definition during an ARM deployment, causing CI/CD failures if triggers are left running. Always wrap the ARM deployment task with Microsoft's **`PrePostDeploymentScript.ps1`** helper to pause active triggers beforehand, remove deleted orphaned resources, and cleanly restart only the triggers meant to run in that environment.
+**Why this matters in production:** Microsoft's **`PrePostDeploymentScript.ps1`** helper pauses triggers before deployment, swaps in the new definitions, clears out orphaned resources deleted from Git, and turns triggers back on afterward. The subtle trap is **unwanted auto-starts**: if you deploy to a DR or QA factory where triggers are supposed to stay *paused*, pass explicit flags/lists so the post-deployment script doesn't accidentally fire every Prod trigger against a non-Prod environment.

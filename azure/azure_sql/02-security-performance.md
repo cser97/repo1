@@ -6,6 +6,8 @@ Visual-first architecture and exam concepts for Azure SQL / SQL Server 2025 / Fa
 
 ## 1. Data Protection & Least Privilege Identity
 
+"Encrypt the database" is not a single decision — the right defense depends on **who** you are trying to keep out of the data (an admin, a curious app user, or another customer tenant). This map pairs each threat with the matching SQL control and shows how passwordless identities tie it together.
+
 ```mermaid
 flowchart TD
     Q(["Who are you hiding data from?"])
@@ -17,11 +19,13 @@ flowchart TD
     ID --> PRM{{"DENY always overrides GRANT<br/>App calls Stored Proc: EXECUTE only"}}
 ```
 
-Always Encrypted keeps keys outside SQL so even DBAs see ciphertext (Deterministic allows equality lookups; Randomized needs Secure Enclaves for searches), whereas DDM merely masks output and RLS silently filters rows per tenant. Prefer Managed Identity with zero hardcoded secrets, grant only `EXECUTE` on stored procedures instead of table access, and remember `DENY` always beats `GRANT`.
+**Catch:** Never pitch **Dynamic Data Masking (DDM)** as real security — anyone with ad-hoc query access can still infer masked values using `WHERE` probes, whereas **Always Encrypted** keeps the key outside SQL so even DBAs see ciphertext. On the trade-off side, **Deterministic** encryption enables joins but leaks duplicate patterns; **Randomized** stops pattern leaks but requires **Secure Enclaves** for rich searches.
 
 ---
 
 ## 2. Performance Diagnostics, Parameter Sniffing & Concurrency
+
+When an app suddenly slows down, guessing at random indexes wastes hours and can make writes even slower. This diagnostic map routes you straight to the right tool based on **when** the problem happened — yesterday's regression, live blocking right now, or one bad execution plan.
 
 ```mermaid
 flowchart TD
@@ -33,11 +37,13 @@ flowchart TD
     P -->|"Blocking / Error 1205"| CC["RCSI (ON by default: no read/write block)<br/>Deadlock: short tx + same table order"]
 ```
 
-Use Query Store for past regressions (and forcing known good plans) because DMVs hold only live state right now; yellow `CONVERT_IMPLICIT` warnings mean a data-type mismatch—fix the parameter type, never add an index. Azure SQL enables RCSI by default so readers don't block writers, while Error 1205 deadlocks are prevented with short transactions and consistent table access order.
+**Why this matters in production:** Think of **DMVs** as a live webcam and **Query Store** as DVR playback — once a bad query finishes, DMVs forget it, while Query Store lets you compare plans and force the last good one in seconds. Watch closely for yellow **`CONVERT_IMPLICIT`** warnings in plans: adding an index will *not* fix a data-type mismatch, so fix the parameter type instead.
 
 ---
 
 ## 3. Rowstore vs Columnstore & Table Partitioning
+
+Storing rows together is ideal when an app updates one order by ID, but terrible when an executive dashboard sums a single column across 200 million orders. Matching the storage layout and partitioning strategy to your workload pattern avoids burning I/O on data you never asked for.
 
 ```mermaid
 flowchart TD
@@ -49,4 +55,4 @@ flowchart TD
     PT -->|"Purge / archive fast"| SW["SWITCH PARTITION<br/>Metadata-only (milliseconds)"]
 ```
 
-Pick Rowstore B-Tree indexes for single-row OLTP seeks and Columnstore indexes for analytical scans where compression and Batch Mode (~900–1,000 rows per cycle) crush aggregation queries. Partitioning huge tables by date enables Partition Elimination to skip irrelevant chunks during reads and `SWITCH PARTITION` to archive entire months in milliseconds without heavy row-by-row `DELETE` logging.
+**Catch:** Partitioning is often misunderstood — it is mainly a **data lifecycle tool** (making monthly purges instant via metadata-only **`SWITCH PARTITION`**), not a magic speedup for every query. If your `WHERE` clause does not filter on the partition key, SQL still scans all partitions; similarly, avoid **Columnstore** on tiny tables with heavy single-row updates, which fragment compression into slow delta stores.

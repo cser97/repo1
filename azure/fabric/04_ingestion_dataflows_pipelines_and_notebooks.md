@@ -6,6 +6,8 @@ Visual-first guide to picking the right Fabric ingestion and transformation tool
 
 ## 1. Choosing the Right Fabric Ingestion Tool
 
+Fabric intentionally gives you four overlapping ways to bring data in, from zero-code replication to full PySpark notebooks. Reaching straight for the tool you already know (like building a complex Notebook just to copy a SQL table) wastes engineering time and capacity units. The chart below helps you match the lightest tool that can actually handle the job.
+
 ```mermaid
 flowchart TD
     Q(["How should data enter / transform?"])
@@ -15,11 +17,13 @@ flowchart TD
     Q -->|"High-scale code / complex logic"| NB[["Notebooks (PySpark / Scala / SQL)<br/>(Heavy ETL + ML + Delta MERGE)"]]
 ```
 
-Pick **Mirroring** first when replicating Azure SQL, Cosmos DB, or Snowflake into OneLake in near real-time with zero ETL code. Use **Dataflows Gen2** for analyst-friendly Power Query cleansing, **Data Pipelines** for ADF-style orchestration and bulk Copy Activity, and **Notebooks** whenever complex PySpark transforms or huge Delta merges exceed low-code limits.
+**Why this matters in production:** The hidden trade-off is **compute cost vs. ease of use**. **Dataflows Gen2** are fast for analysts to build, but their Power Query mashup engine can quietly burn far more Fabric CUs on large tables than a clean PySpark **Notebook** or **Mirroring**—so always reserve low-code flows for smaller, messy sources rather than multi-terabyte fact loads.
 
 ---
 
 ## 2. Typical Medallion Orchestration Pipeline
+
+Running separate cron schedules for ingestion, cleansing, Gold modeling, and Power BI refresh always breaks the day an upstream step runs late—dashboards end up showing half-baked data. You need one coordinator that guarantees each layer only runs after the previous one succeeds. The flow below shows the standard end-to-end medallion chain.
 
 ```mermaid
 flowchart TD
@@ -30,11 +34,13 @@ flowchart TD
     NB2 -->|"4. Update metadata pointer"| SEM["Semantic Model Refresh (Framing)"]
 ```
 
-A single **Data Pipeline** orchestrates the entire medallion flow end to end: copying raw data into Bronze, invoking reusable Notebooks (passing `envName` or table parameters via `notebookutils`), writing V-Ordered Gold tables, and triggering a lightweight Direct Lake framing refresh only after Gold succeeds.
+**Why this matters in production:** Passing parameters like `envName` or table lists from the pipeline into reusable notebooks keeps one codebase working cleanly across Dev, UAT, and Prod. The production catch is **Spark startup latency**: chaining five tiny sequential Notebook activities can waste minutes spinning up new sessions—so batch related child notebooks together where possible instead of triggering them one by one.
 
 ---
 
 ## 3. Notebook Utilities (`notebookutils` / `mssparkutils`)
+
+Inside a Fabric notebook, plain Python and PySpark can't easily list OneLake folders, pull passwords from Azure Key Vault, or kick off parallel child notebooks on their own. Hardcoding credentials or launching extra pipeline hops gets messy fast. **`notebookutils`** bundles those platform-level helpers into one built-in library, summarized below.
 
 ```mermaid
 flowchart TD
@@ -44,4 +50,4 @@ flowchart TD
     U -->|"Run child notebook DAG"| DAG["notebook.runMultiple(dag_json)"]
 ```
 
-Use **`notebookutils`** (the modern successor to `mssparkutils`) inside Fabric notebooks for OneLake filesystem tasks, retrieving Key Vault secrets securely without hardcoded strings, and orchestrating parallel multi-notebook DAGs with **`runMultiple`** inside a single Spark session to avoid paying startup overhead for every child notebook.
+**Catch:** If you're reading older tutorials, you'll see **`mssparkutils`** everywhere—switch new code to **`notebookutils`**, which is Fabric's unified replacement. Using `notebook.runMultiple` is a big cost win because it runs parallel child notebooks inside a **single shared Spark session** (high-concurrency mode), avoiding repeated cluster spin-up delays—just remember shared sessions mean bad memory leaks in one child can affect its siblings.

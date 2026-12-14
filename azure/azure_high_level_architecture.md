@@ -6,6 +6,8 @@ A standalone, big-picture visual reference covering how your core Azure data ser
 
 ## 1A. Analytical Data Platform (Batch & Lakehouse)
 
+Enterprise data rarely arrives in one shape — some sits inside on-prem databases you pull overnight, while other feeds stream in continuously from apps and devices. Rather than building separate pipelines and storage silos for each source, this flow funnels **both** paths into one shared lakehouse before serving dashboards and marts.
+
 ```mermaid
 flowchart TD
     ONP[/"On-Prem / ERP / Files"/] -->|"SHIR / Batch copy"| ADF[["ADF"]]
@@ -19,11 +21,13 @@ flowchart TD
     PBI -->|"DAX queries"| DASH(["Reports / Users"])
 ```
 
-Batch sources land through ADF (using SHIR for on-prem) while real-time events stream via Event Hubs, both saving raw files into ADLS Gen2 or OneLake. Databricks, Fabric, or Synapse read that Bronze layer to build curated Gold Delta tables that power Power BI Semantic Models and Azure SQL DB serving marts.
+**Why this matters in production:** The lakehouse is not just cheap storage — landing raw data in **ADLS Gen2 / OneLake** first means a bad transform never destroys your source history, so you can wipe and replay downstream tables anytime. The real cost trap happens at the serving layer: push heavy aggregations into **Gold** and **Direct Lake** instead of copying terabytes into **Azure SQL DB**, which is priced for fast serving rather than bulk analytics.
 
 ---
 
 ## 1B. Operational Apps, Serverless & CI/CD
+
+Live customer apps have completely different latency needs than BI dashboards — a checkout API cannot wait ten seconds for a Spark cluster to spin up. This architecture separates fast transactional traffic and short event-driven tasks onto dedicated operational services while keeping deployments automated from one place.
 
 ```mermaid
 flowchart LR
@@ -38,11 +42,13 @@ flowchart LR
     ADO -.->|"Deploy .dacpac"| SQL
 ```
 
-Customer-facing APIs run on App Service or Container Apps and read/write live transactional data directly in Azure SQL DB or low-latency NoSQL documents in Cosmos DB. Azure Functions handle lightweight background triggers—upserting docs to Cosmos DB and archiving payloads to ADLS Gen2—while Azure DevOps automates deployments across every component.
+**Catch:** Never point operational apps directly at your analytical lakehouse, and avoid running complex joins inside **Cosmos DB** — pay for **Azure SQL DB** when you need strict relational transactions and **Cosmos DB** when you need single-digit-millisecond key/JSON lookups. The quiet hero here is archiving raw webhook JSON from **Azure Functions** straight to **ADLS**, giving data engineers a clean replay log without taxing the live app database.
 
 ---
 
 ## 2. Authentication, Secrets & Network Mechanisms
+
+Hardcoding database passwords in pipelines or exposing storage accounts to the public internet are the two fastest ways to fail a security review. This sequence shows how Azure services prove who they are, fetch only the secrets they genuinely need, and talk to data without ever touching public routing.
 
 ```mermaid
 sequenceDiagram
@@ -58,11 +64,13 @@ sequenceDiagram
     DATA-->>ADF: Return data after RBAC / ACL check
 ```
 
-Services never store hardcoded passwords; instead, they ask Microsoft Entra ID for short-lived tokens using a Managed Identity or Service Principal and pull external secrets from Key Vault at runtime. Traffic stays off the public internet by routing through Private Endpoints, while on-premises sources connect outbound through a Self-Hosted Integration Runtime (SHIR).
+**Why this matters in production:** Think of **Managed Identity** as an employee badge issued by the building itself — there is no password to rotate, leak in Git, or forget when an engineer leaves. The common gotcha is assuming a **Private Endpoint** replaces permissions: networking only hides the door from the internet, so **RBAC / ACL checks** still block your pipeline until you grant explicit data-plane access.
 
 ---
 
 ## 3. Medallion Layers & Tool Ownership
+
+When every team runs transforms in the same place where raw files land, one buggy script can corrupt source data and stall every dashboard downstream. Splitting the platform into clear ownership layers keeps ingestion simple, isolates heavy compute, and lets each tool do the one job it is built for.
 
 ```mermaid
 flowchart TB
@@ -101,11 +109,13 @@ flowchart TB
     style BOT fill:none,stroke:none
 ```
 
-Splitting the platform into four layers keeps ingestion cheap and replayable in Bronze while isolating heavy Spark transformations and business logic inside Databricks or Fabric. Clean Gold tables serve analytical dashboards directly through OneLake Direct Lake, whereas low-latency app queries and transactional workloads read from Azure SQL DB.
+**Catch:** The biggest mistake teams make is stuffing business rules into **ADF** mapping data flows or SQL stored procedures instead of keeping **Bronze** boring and immutable. Keep ingestion dumb and cheap so you can always re-derive **Silver** and **Gold** in Spark when business definitions change — without ever asking the source team for another historical backfill.
 
 ---
 
 ## 4. CI/CD Promotion Flow (Azure DevOps)
+
+Editing pipelines, notebooks, or SQL tables directly inside a Production portal works until someone overwrites a live job on a Friday afternoon with no rollback plan. This flow enforces one disciplined path from a developer's branch through automated packaging and human approval before anything touches Production.
 
 ```mermaid
 flowchart LR
@@ -119,11 +129,13 @@ flowchart LR
     GATE -->|"Approved"| PROD[("Production")]
 ```
 
-Developers edit code only inside Dev and open pull requests so Azure DevOps can run automated validation and package each tool into its native artifact—ARM templates, Databricks Asset Bundles, and SQL `.dacpac` files. Variable groups and Key Vault links swap connection strings per environment while manual approval gates protect Production from unreviewed deployments.
+**Why this matters in production:** The core rule is **build once, promote many** — you never re-export from Git when deploying to Prod, because a hidden drift between UAT and Prod defeats the whole point of testing. Use **variable groups** to swap connection targets per environment and keep approval gates in the DevOps UI so a feature branch cannot quietly disable them.
 
 ---
 
 ## 5. Roles & Access Control (Control vs Data Plane)
+
+One of the most confusing Azure bugs is having `Owner` or `Contributor` on a storage account or database and still getting a `403 Access Denied` error when reading data. That happens because Azure splits **managing the resource** from **reading the rows inside it** across two separate permission layers.
 
 ```mermaid
 flowchart TD
@@ -139,4 +151,4 @@ flowchart TD
     DATA -->|"SQL tables"| SQLR["db_datareader / db_datawriter"]
 ```
 
-Azure separates who can manage a resource from who can read its data: Control Plane RBAC (`Contributor`, `Reader`) governs infrastructure in the portal, while Data Plane rules control actual rows and files. Assigning permissions to Entra security groups and Managed Identities—never individual accounts—lets Unity Catalog, ADLS ACLs, and SQL roles enforce least-privilege access cleanly.
+**Catch:** Think of the **Control Plane** as holding the keys to rename or delete the filing cabinet, while the **Data Plane** controls who is allowed to open the folders inside. Always bind both layers to **Entra security groups** or **Managed Identities** rather than named individuals — otherwise every team transfer turns into a broken pipeline or an orphaned admin account.

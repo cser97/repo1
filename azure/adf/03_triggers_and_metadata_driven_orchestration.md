@@ -6,6 +6,8 @@ Visual-first guide to ADF trigger types, control-table metadata orchestration, a
 
 ## 1. Trigger Types (Schedule vs Tumbling Window vs Event)
 
+Running a pipeline on a plain clock works fine until a 2:00 AM job fails, data lands late, or you need to backfill 30 days of historical slices in strict order. Picking the wrong trigger forces you to bolt brittle retry loops and manual replays onto your pipeline later. The decision flow below matches each operational pattern to the right ADF trigger.
+
 ```mermaid
 flowchart TD
     T(["When should the pipeline run?"])
@@ -15,11 +17,13 @@ flowchart TD
     T -->|"Custom API / webhook"| CUS["Custom Event Trigger<br/>(Event Grid topic)"]
 ```
 
-Pick **Schedule** triggers for straightforward daily runs, **Tumbling Window** triggers whenever slices depend on the previous hour succeeding or you need automatic historical backfills, and **Storage Event** triggers to react immediately as files drop into ADLS. Note that Tumbling Window triggers can link *1-to-1* to a single pipeline only—unlike Schedule triggers, which can fan out to multiple pipelines.
+**Catch:** **Tumbling Window** triggers look tempting for everything, but they enforce a strict **1-to-1 link** with a single pipeline — unlike **Schedule** triggers, which can fan out to many pipelines at once. Also watch out for **Storage Event** triggers during bulk uploads: dropping 1,000 tiny files fires 1,000 separate pipeline runs and spikes your ADF orchestration bill unless you batch or debounce upstream.
 
 ---
 
 ## 2. Metadata-Driven `Lookup` + `ForEach` Orchestration
+
+When you ingest dozens or hundreds of tables on the same schedule, building separate orchestration logic for each one makes disabling, prioritizing, or re-running a single table unnecessarily slow. You need one control plane that decides *what* to load at runtime instead of hardcoding it in JSON. The flow below drives an entire ingestion fleet from a single SQL control table.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     CPY -->|"2. Success -> update watermark"| SP[["Stored Proc Activity<br/>(Save new watermark)"]]
 ```
 
-In a metadata-driven framework, one control table holds every source table's schema, target path, `ActiveFlag`, and `LastWatermark`. A single `Lookup` reads the active rows and feeds them to `ForEach`, executing Copy → Update Watermark for every table cleanly—letting you pause or re-run any table with a single SQL `UPDATE`.
+**Why this matters in production:** Your **control table** becomes the single switchboard — pausing a noisy table or changing its target folder takes one SQL `UPDATE`, zero deployments. Watch two hidden ADF limits on `Lookup`: it caps output at **5,000 rows or 4 MB** (so large table catalogs need pagination or a wrapper batch), and ADF limits **`ForEach` nesting** — you can't put a `ForEach` directly inside another `ForEach` without calling a child pipeline.
 
 ---
 
 ## 3. Incremental Watermark Pattern (Avoid Full Reloads)
+
+Re-copying an entire 500 GB table every night burns DIUs, saturates your source database, and stretches batch windows past morning SLAs. Simply querying `WHERE ModifiedDate > OldWatermark` with no upper bound introduces a subtler bug: rows inserted *while* the copy is running can slip past the boundary and vanish forever. The 4-step pattern below locks both ends of the window so every run is repeatable.
 
 ```mermaid
 flowchart TD
@@ -43,4 +49,4 @@ flowchart TD
     S3 -->|"Failed!"| S5(["Watermark untouched —<br/>next run retries safely"])
 ```
 
-Bounding the Copy query between **Old Watermark** and **New High-Water Mark** prevents missing or double-reading rows that arrive *while* the copy is executing. Only update the control table **after** the Copy activity succeeds so failed runs automatically re-pull the exact same safe window on the next retry.
+**Catch:** Updating the watermark **strictly after** the Copy succeeds gives you safe automatic retries — if a network blip kills step 3, the next run re-pulls the exact same slice. The classic production blind spot is **hard deletes and late-arriving records**: a watermark column only catches new or updated rows, so you still need soft-delete flags, Change Tracking/CDC, or a periodic reconciliation pass to catch deleted rows.

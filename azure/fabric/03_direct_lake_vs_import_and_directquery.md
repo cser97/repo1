@@ -6,6 +6,8 @@ Visual-first guide to Power BI Semantic Model storage modes in Fabric, comparing
 
 ## 1. Comparing the Three Storage Modes
 
+For years, Power BI teams had to pick a painful compromise: either **copy** every row into memory on a schedule (fast dashboards, stale data) or run **live SQL** on every click (fresh data, sluggish charts). Fabric introduces a third option—**Direct Lake**—that bridges the gap between the two legacy modes shown below.
+
 ```mermaid
 flowchart TD
     Q(["Power BI Semantic Model Mode"])
@@ -14,11 +16,13 @@ flowchart TD
     Q -->|"Load V-Ordered Delta from OneLake"| DL["Direct Lake Mode (Fabric)<br/>(Import speed + NO copy refresh!)"]
 ```
 
-Legacy **Import** models (built with `model.bim` on SSAS/AAS or Power BI Pro) copy every row into VertiPaq RAM on a schedule, duplicating storage and going stale between refreshes, while **DirectQuery** hits the SQL endpoint on every visual click. **Direct Lake** gives you Import-level speed by paging V-Ordered Delta Parquet columns directly from OneLake on demand—with zero data copy.
+**Why this matters in production:** Legacy **Import** eats RAM for a full duplicate copy of your data, while **DirectQuery** hammers your SQL endpoint (and burns CUs) every time a user clicks a slicer. **Direct Lake** skips the copy step entirely—though remember it still loads the *columns being queried* into memory, so massive, unpruned tables can still bump into your F-SKU's RAM ceiling.
 
 ---
 
 ## 2. How Framing Works (Refresh Without Copying Data)
+
+In Import mode, hitting "Refresh" on a 500-million-row table can take an hour because Power BI has to re-read and re-compress everything over the network. Direct Lake keeps the word "refresh," which makes people assume it's still doing heavy data movement. The sequence below shows what actually happens under the hood during **framing**.
 
 ```mermaid
 sequenceDiagram
@@ -33,11 +37,13 @@ sequenceDiagram
     OL-->>BI: Returns fast VertiPaq result
 ```
 
-A Direct Lake "refresh" (**framing**) doesn't copy rows across the network—it simply updates the semantic model's metadata pointer to the latest Delta transaction log version in seconds. Columns stay on OneLake until a user's visual actually queries them, keeping memory footprint small and data fresh right after ETL finishes.
+**Why this matters in production:** Think of **framing** like updating a bookmark to the newest chapter rather than photocopying the entire book—it finishes in seconds because it only reads the Delta transaction log pointer. The subtle catch is the *cold-start* query right after framing: the very first user who opens a report pays a small latency blip while the needed columns page from OneLake into RAM, after which subsequent clicks fly.
 
 ---
 
 ## 3. Direct Lake Fallback Triggers (Exam Trap!)
+
+One of the sneakiest performance bugs in Fabric happens when a Direct Lake model *looks* healthy on the surface, yet your dashboards suddenly feel slow and your SQL capacity spikes. That usually means the model quietly abandoned Direct Lake and switched to **DirectQuery** behind your back. The diagram below flags the three triggers that cause that silent downgrade.
 
 ```mermaid
 flowchart TD
@@ -48,4 +54,4 @@ flowchart TD
     CHK -->|"Direct Lake on Delta Table + clean Star"| OK(["Stays in fast Direct Lake mode"])
 ```
 
-If a Direct Lake model suddenly feels sluggish, check **Performance Analyzer** for accidental **DirectQuery fallback**. The most common culprits are pointing the model at a **SQL View** instead of a physical Delta table, exceeding your F-SKU's max row/Parquet-file guardrail, or applying SQL-endpoint RLS without matching OneLake permissions (fix with **`DirectLakeBehavior = DirectLakeOnly`** to catch fallbacks loudly).
+**Catch:** By default (`Automatic`), Fabric prefers keeping the report running over telling you it fell back—so teams burn extra CUs for weeks without noticing. Confirm real behavior in **Performance Analyzer** or set **`DirectLakeBehavior = DirectLakeOnly`** in testing so any SQL View, file-count bloat, or mismatched OneLake security rule fails loudly instead of degrading silently.

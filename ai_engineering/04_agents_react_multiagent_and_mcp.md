@@ -6,6 +6,8 @@ Visual-first guide to when to use deterministic code vs autonomous agents, the R
 
 ## 1. Deterministic Code vs Autonomous Agents
 
+It is tempting to build an "AI agent" for every new automation idea, even when the steps never change. That usually backfires — agents are slower, cost way more tokens, and can unpredictably skip a step that plain Python would nail 100% of the time. The decision tree below gives you a quick gut-check before adding an agent loop to your architecture.
+
 ```mermaid
 flowchart TD
     T(["Incoming Workflow"]) --> Q{{"Are the steps fixed & known?"}}
@@ -14,11 +16,13 @@ flowchart TD
     AGT --> CAP["Always add max_steps + timeout + cost cap!"]
 ```
 
-Never wrap an agent around a predictable ETL or API workflow—deterministic code is faster, cheaper, and never hallucinates a skipped step. Reserve **autonomous agents** strictly for open-ended reasoning where the exact sequence of tool calls depends on intermediate results, and always cap loops with **`max_steps`**.
+**Why this matters in production:** Think of a **pipeline** like a train on tracks and an **agent** like a cab driver finding detours in traffic — you don't pay a cab driver to run the exact same subway line every morning. When you *do* need an agent, treat **`max_steps`**, timeouts, and dollar caps as non-negotiable circuit breakers, because a confused agent retrying a flaky tool can quietly burn \$50 in an infinite loop overnight.
 
 ---
 
 ## 2. ReAct Loop (`Thought → Action → Observation`)
+
+An LLM sitting in a box cannot see live database metrics, today's weather, or an internal ticket status — if you ask it directly, it can only guess. **ReAct** (Reason + Act) turns the model into a caller that pauses mid-thought, asks *your* Python code to run a real tool, reads the real result back, and decides whether to call another tool or answer. The loop below traces a single live lag check from question to final reply.
 
 ```mermaid
 flowchart TD
@@ -30,11 +34,13 @@ flowchart TD
     CHK -->|"Yes"| ANS(["Final Answer to User"])
 ```
 
-In **ReAct** (Reason + Act), the LLM emits a structured tool call instead of guessing, waits for the real **Observation** returned by your Python runtime, and reasons over it until ready to answer. Always validate tool arguments with Pydantic before execution and return concise error strings back as observations so the agent can self-correct safely.
+**Why this matters in production:** The biggest misunderstanding about ReAct is thinking the *LLM executes the tool* — it doesn't; it only emits JSON asking your runtime to run a function, so **your code owns every permission and validation check**. When a tool fails, never crash the whole loop with a raw Python stack trace — return a short, clear error message as the next **Observation** so the model can fix its own bad parameter and retry cleanly.
 
 ---
 
 ## 3. Supervisor-Worker Multi-Agent & Safe SQL/MCP Tools
+
+Once you stuff 20 tools, SQL schemas, compliance policies, and RAG rules into a *single* agent's prompt, accuracy drops fast — the model picks the wrong tool and gets unrestricted access to things it shouldn't touch. Splitting responsibilities into a **Supervisor** delegating to focused **Worker** agents keeps every prompt short and permissions locked down. The architecture below shows how workers isolate risk while talking to databases safely through **MCP**.
 
 ```mermaid
 flowchart TD
@@ -46,4 +52,4 @@ flowchart TD
     MCP --> DB[("Read-Only Replica (LIMIT 100)")]
 ```
 
-Splitting one overloaded agent into specialized **Supervisor → Worker** roles cuts prompt bloat, isolates permissions, and lets a Compliance/HITL gate block risky actions like refunds or deletes. For database access, expose governed **MCP** tools or validate generated SQL with an **AST parser** on a **read-only replica** with strict row limits (`LIMIT 100`).
+**Why this matters in production:** Don't jump to multi-agent teams on day one — every handoff between Supervisor and Worker adds extra LLM latency, token cost, and places where context can get dropped like a game of telephone. Start with one well-scoped agent, and split out workers only when distinct **security boundaries** (like separating read-only docs from write/SQL actions) or bloated tool counts actually demand it. *(And never rely on a prompt saying "don't run DELETE" — enforce read-only at the DB credential and **AST parser** layers.)*

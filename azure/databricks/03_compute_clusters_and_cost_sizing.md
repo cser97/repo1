@@ -6,6 +6,8 @@ Visual-first guide to picking the right Databricks compute type, balancing cost 
 
 ## 1. Choosing the Right Compute Type
 
+Most surprise Databricks bills don't come from bad Spark code — they come from running a workload on the wrong type of compute (like leaving an expensive interactive cluster running overnight for a 5-minute cron job). Different workloads need different startup speeds, concurrency models, and pricing tiers. The decision tree below maps each workload to its best-fit compute type.
+
 ```mermaid
 flowchart TD
     W(["What are you running?"])
@@ -15,11 +17,13 @@ flowchart TD
     W -->|"Zero cluster tuning / fast burst"| SL["Serverless Jobs & Notebooks<br/>(Instant start, pay per run)"]
 ```
 
-Never schedule production pipelines on an **All-Purpose** interactive cluster—you pay significantly higher DBU rates and risk paying for idle uptime between runs. Switch production jobs to **Job Clusters** (spun up only for the run) or **Serverless Compute** for instant startup, and point BI tools like Power BI strictly at **SQL Warehouses**.
+**Why this matters in production:** Moving a scheduled ETL pipeline from an **All-Purpose** cluster to a **Job Cluster** is the single easiest cost win on Databricks — often cutting DBUs in half overnight with zero code changes. The catch with **Serverless** is trade-offs on control: you skip the 3–5 minute VM cold start, but you give up custom init scripts, arbitrary VM family picking, and classic VNet peering tweaks (unless configured via Serverless networking policies).
 
 ---
 
 ## 2. Cluster Architecture & Single-Node vs Multi-Node
+
+A common beginner mistake is spinning up a giant 10-worker cluster and then running Python code that only executes on **one** machine — paying for 10 VMs while 9 sit completely idle. Understanding which job runs on the **Driver** versus the **Workers** keeps you from oversizing the wrong box. The diagram below shows the split and the #1 command that blows up the Driver.
 
 ```mermaid
 flowchart TD
@@ -30,11 +34,13 @@ flowchart TD
     TRAP{{"Anti-Pattern: df.toPandas() / collect()"}} --> DRV
 ```
 
-The **Driver** coordinates the DAG plan and holds metadata while **Workers** process partitions in parallel; sizing the Driver for massive memory wastes money unless you mistakenly collect huge DataFrames back to it. Use **Single-Node** clusters for lightweight pandas/API/ML scripts that don't use Spark distribution, and scale horizontally with more workers only for true parallel ETL.
+**Catch:** Think of the **Driver** as the foreman reading blueprints and the **Workers** as the crew moving bricks — if you run `df.toPandas()` or `.collect()`, you just told the entire crew to dump every brick onto the foreman's desk, crashing the job with `OutOfMemory`. Conversely, if you're only running pandas, API calls, or scikit-learn, pick a **Single-Node** cluster so you don't pay for idle workers sitting around waiting for Spark tasks that never come.
 
 ---
 
 ## 3. Photon, Spot Instances & Instance Pools
+
+Once you've picked the right cluster type, three hardware levers control your classic-compute bill and wait time: faster C++ execution (**Photon**), cheap spare VMs (**Spot**), and pre-warmed nodes (**Instance Pools**). Each lever fixes a different bottleneck — and each comes with a cost trap if used blindly. The diagram below summarizes when to pull each one.
 
 ```mermaid
 flowchart TD
@@ -44,11 +50,13 @@ flowchart TD
     C -->|"Cut 3-5 min startup lag"| PL["Instance Pools<br/>(Pre-warmed idle VMs — pay VM cost)"]
 ```
 
-**Photon** charges more DBUs per hour but frequently cuts total job cost by finishing heavy SQL/DataFrame joins 2–4× faster. Put **Workers** on Spot VMs to save up to 60–80% on compute while keeping the **Driver on On-Demand** so an eviction never kills the entire job mid-run.
+**Why this matters in production:** Don't judge **Photon** by its hourly DBU rate — judge it by **total cost per job**; heavy SQL/Delta joins often finish 2–4× faster and cost *less*, while Python UDF-heavy notebooks fall back to classic Spark and just pay extra for nothing. Same nuance for **Instance Pools**: you skip the Databricks DBU charge while VMs sit idle, **not** the Azure VM bill, so pools only pay off when back-to-back jobs keep them warm.
 
 ---
 
 ## 4. Guardrails: Autoscaling, Policies & Cost Monitoring
+
+Relying on developers to remember to turn off clusters or pick modest VM sizes fails the moment a workspace scales past five people. Platform teams lock cost limits *before* jobs launch using **Cluster Policies**, then track every dollar afterward through **System Tables**. The flow below shows the end-to-end FinOps loop.
 
 ```mermaid
 flowchart TD
@@ -59,4 +67,4 @@ flowchart TD
     SYS --> DASH(["FinOps Chargeback Dashboard<br/>(Catch idle / oversized clusters)"])
 ```
 
-Unconstrained workspaces bleed budget through forgotten idle clusters and oversized drivers; enforce **Cluster Policies** to cap max workers, require short auto-termination (10–20 min), and lock approved runtimes. Tag every job by team/project and query **`system.billing.usage`** to build FinOps chargeback alerts before month-end surprises arrive.
+**Catch:** **Autoscaling** can quietly mask bad code and burn budget if `max_workers` is set too high — a single unoptimized cross-join will happily scale to 30 nodes before you notice. Also remember **`system.billing.usage` is only part of the bill**: it tracks Databricks **DBUs**, *not* the underlying Azure VM, networking, or ADLS storage charges, so true chargeback joins system tables with your Azure Cost Management export.

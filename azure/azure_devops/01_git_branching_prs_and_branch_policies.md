@@ -1,6 +1,9 @@
 # 1. Git Branching, Pull Requests & Branch Policies
 
 ## 1. The Core PR Workflow
+
+When engineers push SQL, ADF, or YAML edits straight to `main`, one broken JSON file or unreviewed schema drop can stall the entire team's release pipeline. This workflow forces every change onto a short-lived branch so automated checks and a second pair of eyes catch mistakes before `main` ever moves.
+
 ```mermaid
 flowchart LR
     B(["Feature Branch"]) --> C[/"Commit & Push"/]
@@ -9,11 +12,15 @@ flowchart LR
     POL -->|"Failed"| FIX["Fix on branch"] --> C
     POL -->|"Passed"| M[("Squash Merge<br/>to main")]
 ```
-Never push directly to `main`—lock it so every SQL, ADF, or YAML edit starts on a short-lived `feature/*` branch, passes automated CI validation and peer review in a Pull Request, and then merges cleanly while auto-deleting the source branch.
+
+**Why this matters in production:** Think of the Pull Request as an airport security checkpoint — you can iterate freely on your branch, but nothing boards **`main`** without passing CI and peer review. Always enable **auto-delete source branch** after merge so stale `feature/*` branches do not pile up and confuse future rollbacks.
 
 ---
 
 ## 2. Trunk-Based Development (Recommended for Data Teams)
+
+Heavy multi-branch setups like GitFlow (`develop` + `release` + `hotfix`) often bury data teams in painful merge conflicts across giant ADF JSON files and SQL projects. Trunk-Based Development keeps everyone integrating daily through tiny branches so `main` stays permanently ready to ship.
+
 ```mermaid
 gitGraph
     commit id: "main"
@@ -29,11 +36,15 @@ gitGraph
     checkout main
     merge feature/adf-copy id: "PR #13"
 ```
-Trunk-Based Development keeps `main` always deployable using small, daily-merged feature branches—ideal for ADF (where `main` is the collaboration branch) and DABs, avoiding the heavy merge conflicts of multi-branch GitFlow (`develop`/`release`).
+
+**Catch:** Long-lived feature branches quietly rot — two engineers editing the same **ADF** pipeline JSON for a week will spend hours resolving conflicts on merge day. Keep branches under **1–2 days** and pair unfinished work with disabled triggers or config flags rather than hiding code off `main`.
 
 ---
 
 ## 3. Branch Policies Protecting `main`
+
+Relying on verbal team agreements ("please get someone to review your PR") breaks down the moment there is a Friday deadline or production incident. Branch Policies turn those expectations into hard, automated locks enforced by Azure DevOps before the Merge button even unlocks.
+
 ```mermaid
 flowchart LR
     PR[["Open PR to main"]] --> G1{{"1. Min Reviewers<br/>(no self-approve)"}}
@@ -42,11 +53,15 @@ flowchart LR
     G3 --> G4{{"4. Comments Resolved<br/>& Squash Only"}}
     G4 --> OK(["Merge Unlocked"])
 ```
-Enable all four policies under **Repos → Branches → `main`**: **Min Reviewers** (blocks self-approval), **Build Validation** (runs CI to catch bad JSON/SQL before merge), **Linked Work Item** (audit trail), and **Comments Resolved** so no review feedback is skipped.
+
+**Catch:** A common surprise is enabling **Build Validation** without checking its expiration setting — if `main` moves forward while a PR sits open, stale green checks can hide integration conflicts until after merge. Also be careful with **Min Reviewers** on tiny 2-person teams; allow **override only for break-glass emergencies** and audit it.
 
 ---
 
 ## 4. Squash Merge vs. Merge Commit
+
+When a developer pushes ten quick commits like `wip`, `fix typo`, and `try again`, merging them raw clutters `main` with broken intermediate states that nobody can safely inspect or revert. Squash Merge compresses the entire Pull Request into one clean, atomic commit on `main`.
+
 ```mermaid
 gitGraph
     commit id: "base"
@@ -57,4 +72,5 @@ gitGraph
     checkout main
     merge feature/wip id: "Squash: 1 clean commit"
 ```
-Enforce **Squash Merge** in Branch Policies to collapse messy WIP commits (`wip`, `fix typo`, `final`) into **1 atomic commit** on `main` (1 PR = 1 clean revertible change), whereas **Merge Commit** keeps every noisy branch commit in history.
+
+**Why this matters in production:** When a bad release hits Prod at 2:00 AM, **1 PR = 1 commit** lets you run a single clean `git revert` instead of untangling a web of WIP commits. The one exception is merging long-lived release branches or forks where you genuinely need individual commit history preserved.

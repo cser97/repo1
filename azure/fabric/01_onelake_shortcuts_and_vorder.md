@@ -6,6 +6,8 @@ Visual-first guide to Microsoft Fabric's unified storage layer: OneLake Delta-Pa
 
 ## 1. OneLake Unified Storage ("OneDrive for Data")
 
+In traditional data platforms, every tool wants its own private copy of your data: Spark keeps files in a data lake, SQL loads them into a warehouse, and Power BI imports them again. Those duplicate copies drift out of sync, burn extra storage, and force you to maintain fragile glue pipelines. **OneLake** fixes this by acting as a single shared drive for the entire tenant, shown below.
+
 ```mermaid
 flowchart TD
     OL[("OneLake<br/>(1 tenant-wide logical ADLS Gen2)")]
@@ -15,11 +17,13 @@ flowchart TD
     OL --> SM["Semantic Model<br/>(Direct Lake reads directly!)"]
 ```
 
-Every Fabric workspace writes to a single tenant-wide **OneLake** built on open **Delta-Parquet** files—eliminating siloed copies between Spark, SQL, and Power BI. Because every engine reads the exact same underlying Delta files, you move compute *to* the data instead of building duplicate ETL copies between tools.
+**Why this matters in production:** Because every Fabric engine reads the exact same open **Delta-Parquet** files underneath, you move compute *to* the data instead of copying data *between* tools. The practical catch is governance: one shared tenant-wide lake means sloppy folder permissions or accidental table deletes immediately affect every downstream team, not just one silo.
 
 ---
 
 ## 2. Lakehouse Anatomy (`Files/` vs `Tables/`)
+
+When you open a new Fabric Lakehouse, you get two top-level folders, and putting data in the wrong one is a classic beginner headache. Raw incoming exports like CSVs, JSONs, and PDFs aren't queryable as SQL tables on their own—they need a landing zone before they become structured tables. The flow below separates where raw data lands from where analytics tools expect to query it.
 
 ```mermaid
 flowchart TD
@@ -29,26 +33,30 @@ flowchart TD
     T -->|"Auto-synced metadata"| SQL["SQL Analytics Endpoint<br/>(Read-only T-SQL)"]
 ```
 
-Drop raw incoming payloads, JSONs, or PDFs into **`Files/`** (unmanaged Bronze landing zone), then transform and register curated Delta tables inside **`Tables/`**. Only Delta tables living under `Tables/` appear automatically in the Lakehouse's **SQL Analytics Endpoint** and can be mounted directly by Power BI Direct Lake models.
+**Catch:** Think of `Files/` as your messy receiving dock and `Tables/` as the neatly shelved warehouse aisles. If you drop a Parquet or CSV folder into `Files/`, it will **not** show up in the SQL Analytics Endpoint or Power BI Direct Lake until you register or write it as a managed Delta table under `Tables/`. *(Also, the SQL Endpoint metadata sync can lag briefly after a Spark write, so trigger a refresh or wait a moment if a brand-new table looks missing.)*
 
 ---
 
 ## 3. Zero-Copy Shortcuts (Cross-Cloud & Internal)
 
+Real enterprises rarely keep all their data inside a single Fabric workspace—critical tables already live in ADLS Gen2, Amazon S3, GCS, Snowflake, or another team's Lakehouse. Running nightly copy pipelines just to bring those datasets into your workspace wastes storage, adds staleness, and doubles maintenance. **Shortcuts** solve this by acting like desktop shortcuts that point straight to the live source data, as shown below.
+
 ```mermaid
 flowchart TD
     S1[/"ADLS Gen2 (Azure)"/] -->|"Shortcut pointer"| LH[("Fabric Lakehouse<br/>(No data copied!)")]
-    S2[/"Amazon S3 / GCS"| LH
-    S3[/"Dataverse / Snowflake"| LH
-    S4[/"Another OneLake Lakehouse"| LH
+    S2[/"Amazon S3 / GCS"/] --> LH
+    S3[/"Dataverse / Snowflake"/] --> LH
+    S4[/"Another OneLake Lakehouse"/] --> LH
     LH -->|"Reads live source files"| BI(["Spark / SQL / Direct Lake"])
 ```
 
-**Shortcuts** create symbolic pointers inside OneLake that make external folders or Delta tables in ADLS Gen2, AWS S3, GCS, Dataverse, or another Fabric workspace look local—with zero duplication or copy pipelines. Watch out for cloud egress charges and latency when reading cross-cloud S3/GCS shortcuts repeatedly for heavy BI workloads.
+**Why this matters in production:** Zero-copy sounds free until a heavy Power BI dashboard queries a cross-cloud S3 or GCS shortcut thousands of times a day—you'll pay **cloud egress fees** and cross-region latency on every cache miss. Shortcuts also rely on the source's format: non-Delta raw files can't be exposed as managed SQL tables without copying/converting them, and if the source team renames a folder, your shortcut breaks immediately.
 
 ---
 
 ## 4. V-Order Optimization (Fast Direct Lake Reads)
+
+Standard Parquet files are great for cheap batch writes, but they aren't laid out in the way Power BI's in-memory **VertiPaq** engine likes to read columns. Without extra write-time prep, BI queries spend more time decompressing and scanning files before a visual even renders. The flow below shows the trade-off Fabric gives you when writing Delta tables.
 
 ```mermaid
 flowchart TD
@@ -58,4 +66,4 @@ flowchart TD
     VQ --> DL(["Power BI Direct Lake (VertiPaq-ready)"])
 ```
 
-**V-Order** applies read-optimized sorting, dictionary encoding, and compression to Delta Parquet files so Power BI Direct Lake loads columns straight into memory dramatically faster—while remaining 100% open-format Parquet readable by Databricks or Trino. Keep V-Order **ON** for Gold `Publish` tables read by Power BI, and optionally turn it OFF for heavy write-only Bronze/Silver staging tables to save Spark CPU.
+**Why this matters in production:** **V-Order** is a write-time tax that pays off on repeated reads—it stays 100% open Parquet (Databricks and Trino can still read it cleanly), so there's no vendor lock-in. The production trade-off is simple: keep V-Order **ON** for Gold tables read heavily by Power BI, and turn it **OFF** on write-heavy Bronze/Silver staging tables where Spark spends extra CPU sorting data that no dashboard ever sees.

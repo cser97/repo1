@@ -6,6 +6,8 @@ Visual-first guide to maximizing ADF Copy Activity throughput with DIUs, partiti
 
 ## 1. DIU Sizing & Parallel Copy Throughput
 
+Cranking up **DIUs** on a slow Copy Activity often leaves throughput flat and burns money — because a single unpartitioned SQL query still feeds ADF one stream at a time. To actually use extra cloud compute, you have to split the read into parallel chunks *and* give ADF enough engines to carry them. The flow below shows how **partitioning** and **DIUs** work together.
+
 ```mermaid
 flowchart TD
     IN[/"Large Source Table / Folder"/] --> P{{"Split Read into Partitions"}}
@@ -14,11 +16,13 @@ flowchart TD
     DIU -->|"Raise DIUs + degree of copy parallelism"| OUT[("ADLS Gen2 / SQL Sink")]
 ```
 
-**DIUs** measure the cloud compute power assigned to one Copy Activity; leaving DIUs on Auto works well for normal jobs, while setting a fixed cap prevents one non-critical job from over-spending. Always combine higher DIUs with **source partitioning** (splitting reads by ID or date) so multiple connections actually pull data in parallel instead of reading sequentially.
+**Why this matters in production:** Think of **DIUs** as highway lanes and **partitions** as separate trucks — adding 16 lanes does nothing if only 1 truck leaves the warehouse. Leaving DIUs on **Auto** works well for everyday loads, but watch two traps: heavy parallel reads can hammer a live OLTP source database, and skew in your partition column (e.g., 90% of rows in one date bucket) leaves most slices idle while one finishes last.
 
 ---
 
 ## 2. ADLS Staging for Bulk SQL / Synapse Loads
+
+Pushing millions of rows straight from an on-prem database, Oracle, or S3 into Synapse or SQL triggers a slow trickle of row-by-row inserts that floods the transaction log. Instead of fighting that bottleneck directly, ADF can take a quick detour through cloud object storage so the destination engine can use its fastest native bulk loader. The flow below contrasts the slow direct route against **ADLS Staging**.
 
 ```mermaid
 flowchart TD
@@ -27,11 +31,13 @@ flowchart TD
     STG -->|"COPY INTO / PolyBase"| SINK[("Synapse / Dedicated SQL Pool")]
 ```
 
-When loading millions of rows into Synapse or large SQL targets from non-Azure sources, enable **ADLS Staging** inside the Copy Activity. ADF compresses and lands the batch into a temporary ADLS folder first, then triggers ultra-fast bulk `COPY INTO` or PolyBase loads—cutting load times from hours down to minutes.
+**Analogy & trade-off:** Think of **ADLS Staging** like unloading pallets onto a loading dock before rolling them into the warehouse with a forklift (`COPY INTO` / PolyBase), instead of carrying one box at a time through the front door. The catch is that you pay twice for the brief extra hop (storage transactions + temporary space) — and if a job crashes mid-run, double-check that your staging folder has a **lifecycle cleanup rule** so orphaned temp files don't silently bloat your ADLS bill.
 
 ---
 
 ## 3. Binary Copy vs Schema Mapping & Fault Tolerance
+
+Not every Copy Activity needs to open files, guess column types, and re-serialize bytes — paying ADF to parse a raw CSV you just want to archive into Bronze wastes time and DIUs. On the other hand, when you *do* parse into Parquet or SQL, a single corrupted date string in row #9,999,999 can crash an entire nightly load. The flow below shows when to skip parsing completely versus when to isolate bad rows safely.
 
 ```mermaid
 flowchart TD
@@ -43,4 +49,4 @@ flowchart TD
     FT -->|"No"| FAIL(["Fail activity immediately"])
 ```
 
-Use **Binary Copy** when moving files as-is (e.g., landing raw CSVs or images into Bronze) because skipping parsing slashes DIU cost and preserves exact byte fidelity. When parsing into Parquet or SQL tables, turn on **Fault Tolerance (`Skip incompatible rows`)** to quarantine bad rows in ADLS while allowing millions of valid records to finish cleanly.
+**Catch:** **Binary Copy** is fastest and cheapest because ADF moves raw bytes untouched — but it cannot convert formats, compress/decompress, or drop bad rows. Conversely, turning on **`Skip incompatible rows`** prevents late-night pages, *yet creates a silent data-loss risk* if nobody monitors the skipped-rows log folder: a subtle upstream schema change could quietly quarantine 40% of your table while the pipeline reports green.

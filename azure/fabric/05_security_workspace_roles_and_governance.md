@@ -6,6 +6,8 @@ Visual-first guide to locking down Microsoft Fabric cleanly using Workspace Role
 
 ## 1. Workspace Roles (Principle of Least Privilege)
 
+Because a single Fabric workspace holds everything together—raw Lakehouse files, ETL pipelines, Gold tables, and executive reports—giving someone too much access is way riskier than in standalone Power BI. One over-permissioned user can accidentally overwrite a production pipeline or drop a shared table. The hierarchy below maps the four workspace roles by blast radius.
+
 ```mermaid
 flowchart TD
     WS["Fabric Workspace"] --> ADM["Admin<br/>(Manage roles, delete workspace, Git link)"]
@@ -15,11 +17,13 @@ flowchart TD
     CON --> TRAP{{"Never give business users Contributor<br/>(They can edit or delete tables!)"}}
 ```
 
-Assign **`Viewer`** (or publish a Power BI App) for business consumers who only read reports, and reserve **`Contributor`** for engineers building pipelines and notebooks. Only **`Member`** and **`Admin`** can share items or publish apps—limiting those roles prevents accidental oversharing of sensitive Gold datasets across the tenant.
+**Why this matters in production:** The most common real-world mistake is handing business analysts **Contributor** just so they can build a quick report—that silently gives them edit and delete power over production tables in the same workspace. Keep Dev/Build workspaces separate from Prod, restrict **Member**/**Admin** tightly to stop accidental oversharing, and let business consumers live in **Viewer** (or even better, a published Power BI App).
 
 ---
 
 ## 2. Granular Data Security (RLS vs OLS vs CLS)
+
+Workspace roles only control *who can enter the room*—they can't stop a regional manager inside that workspace from seeing another region's sales, or hide a salary column inside a shared table. Once multiple teams query the same Gold data, you need finer-grained locks directly on rows, columns, and cell values. The diagram below splits those three security layers by what they hide.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     SEC -->|"Sensitive cell text (e.g. SSN)"| CLS["Dynamic Data Masking / CLS<br/>(Masks output in SQL Endpoint)"]
 ```
 
-Use **RLS** to filter rows dynamically per user/region, **OLS** to hide entire confidential tables or salary columns from unauthorized roles, and **CLS / Dynamic Data Masking** on SQL endpoints to obscure PII values for support staff. Remember that **Direct Lake** reads OneLake directly—so align OneLake security roles with your semantic model rules to avoid unexpected access blocks or DirectQuery fallbacks.
+**Catch:** In Fabric, the same table can be read through **three doors**—the SQL Analytics Endpoint, Power BI Direct Lake, and OneLake directly via Spark. Securing only the semantic model leaves a wide-open side door if users also have read access to the SQL Endpoint or Lakehouse files; align **OneLake security** with your semantic model rules so nothing leaks *and* Direct Lake doesn't silently fall back to DirectQuery.
 
 ---
 
 ## 3. Sharing Outside the Workspace & Governance Domains
+
+When a company grows from three workspaces to three hundred, central IT quickly becomes a bottleneck trying to manage everyone's access requests and data catalogs. At the same time, inviting outside teams directly into your workspace exposes dozens of internal staging items they never needed to see. The structure below separates broad governance (**Domains**) from surgical access (**item-level sharing**).
 
 ```mermaid
 flowchart TD
@@ -44,4 +50,4 @@ flowchart TD
     WS1 --> PUR["Microsoft Purview<br/>(Sensitivity labels + lineage + catalog)"]
 ```
 
-Group related workspaces into business **Domains** (Finance, Sales, HR) so domain admins delegate governance cleanly without granting tenant-wide Admin rights. When an external team needs one Gold table or report, **share that specific item** (or publish a Power BI App) rather than adding them as workspace members, and apply **Purview sensitivity labels** so exported files stay protected.
+**Why this matters in production:** Think of **Domains** like business departments on a floor map—they help organize workspaces and delegate certain settings without giving department leads tenant-wide Admin power. The subtle catch is **downstream protection**: once a user exports a sensitive report to Excel or PDF, workspace permissions stop protecting it—which is why **Purview sensitivity labels** matter, since they travel with the file even after it leaves Fabric.

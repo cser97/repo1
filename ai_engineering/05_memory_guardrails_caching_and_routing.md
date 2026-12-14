@@ -6,6 +6,8 @@ Visual-first guide to managing multi-turn conversation memory, layered safety gu
 
 ## 1. Multi-Turn Memory (Sliding Window + Rolling Summary)
 
+LLMs have **zero built-in memory** between API calls — every time a user replies, your app has to resend the conversation history so the model knows what "it" or "that table" refers to. If you resend all 50+ previous turns verbatim, token costs skyrocket, replies slow down, and old noise crowds out recent context. The pattern below keeps both exact recent wording and long-term facts inside a fixed token ceiling.
+
 ```mermaid
 flowchart TD
     HIST["Long Chat History (50+ turns)"] --> WIN["Sliding Window<br/>(Keep last 4-6 raw messages verbatim)"]
@@ -14,11 +16,13 @@ flowchart TD
     SUM --> PRM
 ```
 
-Sending every raw message forever explodes token cost, latency, and "Lost in the Middle" drift. Combining a **Sliding Window** (exact recent turns) with a **Rolling Summary** (compressed older facts) keeps memory coherent within a predictable token budget.
+**Why this matters in production:** Think of it like taking meeting notes — you remember the last 2 minutes **word-for-word** (**sliding window**), while earlier decisions live as tight bullet points (**rolling summary**). The subtle catch is **summary drift**: if you repeatedly summarize a summary, tiny details like exact order IDs or dates slowly get rounded away, so save hard facts (IDs, user preferences, constraints) in structured JSON state rather than trusting prose summaries alone.
 
 ---
 
 ## 2. Defense-in-Depth Guardrails (Input → Tool → Output)
+
+Because LLMs treat instructions and user text as one stream of tokens, a clever prompt injection can talk a model into ignoring its system prompt — so one polite sentence saying "be safe" is never real security. In production, you want hard code gates standing in front of, alongside, and behind the model so a single jailbreak can't cause a data leak or destructive action. The diagram below lays out those three independent checkpoints.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     G3 --> OUT(["Safe Response to User"])
 ```
 
-Never rely on one system-prompt sentence for security; enforce guardrails at **three layers**: sanitize/mask inputs before the LLM sees them, block unsafe tool actions via deterministic code (AST SQL checks, RBAC, human approvals), and validate output schema + PII before returning text to the client.
+**Why this matters in production:** Think of **defense-in-depth** like airport security — one locked door fails, so you layer checks so a mistake at layer 1 gets caught at layer 2. For real reliability, remember that **deterministic code beats LLM-based judges** for hard rules (regex/AST parsing, RBAC, human-in-the-loop approvals), while keeping an eye on latency since adding extra LLM safety classifiers at every hop can quietly add 400–800ms to every reply.
 
 ---
 
 ## 3. Semantic Caching & Smart Model Routing Gateway
+
+Sending every incoming question to your biggest, most expensive frontier LLM is like hiring a brain surgeon to hand out bandages — slow, pricey, and quick to hit rate limits. Many users ask slightly reworded versions of the same FAQ, while other prompts are simple routing or classification tasks that tiny models handle just as well. The gateway flow below filters traffic through a **semantic cache** first and then routes misses to the cheapest model smart enough for the job.
 
 ```mermaid
 flowchart TD
@@ -44,4 +50,4 @@ flowchart TD
     RTR -->|"Complex multi-step / SQL"| FRT["Frontier LLM (GPT / Gemini)<br/>(With retry + circuit breaker failover)"]
 ```
 
-A **Semantic Cache** matches paraphrased questions ("reset password" ≈ "forgot my login") using vector similarity to skip redundant LLM calls completely—cutting latency and cutting API spend sharply. Cache misses pass through a **Smart Router** that sends easy tasks to cheap **SLMs** and reserves expensive Frontier LLMs only for complex reasoning, backed by circuit-breaker failover for `429` outages.
+**Why this matters in production:** Watch out for **false cache hits** — "What is my *2025* balance?" and "What is my *2026* balance?" have sky-high cosine similarity even though the answer is completely different, so keep thresholds tight (`>= 0.95`), scope cache keys by `tenant_id`/user, and never semantically cache personalized or real-time queries. On cache misses, the **Smart Router** lets you reserve frontier GPUs for genuinely hard reasoning instead of burning quota on yes/no sorting.

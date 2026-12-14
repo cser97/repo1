@@ -6,6 +6,8 @@ Visual-first guide to how REST APIs work, where you actually write them (**FastA
 
 ## 1. Where You Build & Host an API
 
+If you come from SQL or Databricks notebooks, it's easy to wonder where an API actually *lives* — there is no special "API studio" in the cloud portal. You write a normal **Python app** (usually **FastAPI**) on your laptop, wrap it in a **Docker container** so it runs identically anywhere, and hand that container to a serverless host that scales up with traffic. The flow below traces that path from VS Code to live cloud endpoint.
+
 ```mermaid
 flowchart TD
     DEV["Write Python in VS Code<br/>(FastAPI + Pydantic schema)"] --> LOC["Test Locally<br/>(uvicorn + /docs Swagger UI)"]
@@ -17,11 +19,13 @@ flowchart TD
     HOST -->|"LLM endpoints"| MS["Databricks Model Serving /<br/>Azure AI Foundry"]
 ```
 
-Unlike SQL in SSMS or PySpark in Databricks, an API is just a **Python FastAPI app** written in VS Code, tested locally with `uvicorn`, and packaged in **Docker**. Ship AI microservices to **Azure Container Apps** or **Cloud Run** so they auto-scale to zero when idle and handle async traffic cleanly.
+**Why this matters in production:** Serverless hosts like **Azure Container Apps** and **Google Cloud Run** can **scale to zero** when nobody is calling them, which slashes idle cloud bills to near zero. The trade-off is **cold starts** — the first request after a quiet period may wait 1–3 seconds while the container wakes up, so keep at least `min_replicas = 1` for latency-sensitive user chat APIs.
 
 ---
 
 ## 2. Anatomy of a REST Request & Response
+
+Every REST API call is just a structured envelope sent over HTTP: *who* is calling and what format they're sending (**Headers**), the actual data (**JSON Body**), and a 3-digit **Status Code** telling the caller what happened. Misreading those status codes is how data pipelines end up retrying broken requests forever or crashing on a brief hiccup. The flow below maps a request through validation and into the three response buckets your client code must handle.
 
 ```mermaid
 flowchart TD
@@ -34,11 +38,13 @@ flowchart TD
     RES -->|"429 / 500 / 503"| RETRY["Rate limit / Server error<br/>(Safe to retry with backoff)"]
 ```
 
-Every REST call pairs a **method** (`GET` read, `POST` create/trigger, `PUT` replace, `DELETE` remove) with a **status code** that tells your ADF pipeline or agent what to do next. Never blindly retry `4xx` validation/auth errors; only retry transient `429` or `5xx` failures.
+**Why this matters in production:** Remember the golden rule of status codes: **`4xx` means *you* sent something wrong** (bad JSON, expired token, missing permission) — retrying it 10 times just wastes quota and delays your alert. Only retry transient **`429` and `5xx`** errors, and always validate incoming bodies with **Pydantic** so bad payloads fail cleanly at the door with a clear `422/400` instead of corrupting your database or LLM prompt.
 
 ---
 
 ## 3. API Gateway & Contract Versioning
+
+As soon as you run more than two microservices, letting callers hit each container directly turns into a mess — every team ends up re-writing auth checks, rate limits, and logging, and one renamed JSON field can silently break an upstream ADF pipeline. Putting a single **API Gateway** in front handles those shared chores in one spot while versioned routes (`/v1`, `/v2`) keep old consumers safe during schema changes. The diagram below shows how traffic and contracts flow through that front door.
 
 ```mermaid
 flowchart TD
@@ -49,4 +55,4 @@ flowchart TD
     V2 --> SPEC
 ```
 
-Always expose APIs behind a **gateway** (Azure APIM) so authentication, throttling, and logging happen in one place instead of every microservice. Version breaking schema changes in the URL (`/v1/` → `/v2/`) and share FastAPI's auto-generated **OpenAPI spec** as the contract with consuming teams.
+**Why this matters in production:** Think of the **API Gateway** as your building's lobby reception desk — badges, visitor caps, and routing happen *before* anyone walks up to an office. The practical catch with versioning is **zombie versions**: never spin up `/v2` without setting a clear deprecation date for `/v1`, otherwise you'll quietly end up maintaining both branches (and patching bugs twice) for years. *(And adding a new optional field is non-breaking — save `/v2` strictly for removing, renaming, or changing field types.)*

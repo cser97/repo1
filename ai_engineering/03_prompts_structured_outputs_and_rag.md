@@ -6,6 +6,8 @@ Visual-first guide to LLM message roles, decoding controls, strict Pydantic JSON
 
 ## 1. Prompt Roles, Hyperparameters & Structured JSON
 
+If you cram your app's rules, the user's question, and retrieved docs into one giant text string, the model struggles to tell what is an *instruction* versus untrusted *data* — and its free-form replies will randomly break downstream code. Chat APIs solve this by separating messages into strict roles and locking down how creatively the model can answer. The diagram below shows how those controls line up to produce reliable, machine-readable JSON.
+
 ```mermaid
 flowchart TD
     REQ(["LLM API Request"]) --> R1["System: strict rules + refusal boundary"]
@@ -17,11 +19,13 @@ flowchart TD
     LOW --> OUT[/"Structured Output (JSON Schema / Pydantic)"/]
 ```
 
-Keep instructions inside the **system** message and pass untrusted user input separately; always set **`temperature = 0`** for RAG, classification, SQL, and JSON extraction tasks. Enforce native **JSON Schema / Pydantic** structured outputs so downstream code never crashes trying to strip markdown backticks from raw LLM strings.
+**Why this matters in production:** Setting `temperature = 0` cuts randomness sharply, though distributed GPU math means outputs are *mostly* consistent rather than 100% bit-for-bit identical across API runs. Always use native **JSON Schema / Pydantic structured outputs** instead of begging the model in prose to "only return JSON" — otherwise one stray markdown backtick or polite "Here you go!" will crash your parser in production.
 
 ---
 
 ## 2. Production Grounded RAG & Citation Lineage
+
+By default, an LLM is trained to be *helpful* — so if the right answer isn't inside your retrieved docs, it will politely guess from its pre-training memory and sound completely confident while being wrong. In enterprise apps (legal, finance, support), a confident hallucination destroys trust immediately. The flow below shows how to fence the model inside your retrieved chunks and force it to cite proof or admit when it doesn't know.
 
 ```mermaid
 flowchart TD
@@ -33,11 +37,13 @@ flowchart TD
     LLM -->|"Missing in context"| REF(["Explicit Refusal: 'Not found in docs'"])
 ```
 
-Prevent hallucinations with a **negative boundary rule**: instruct the model to answer *strictly* from injected chunks and explicitly refuse when evidence is missing. Place the highest-scoring chunks at the **start and end** of the prompt to avoid the "Lost in the Middle" attention drop, and require verbatim `[Doc, Page, ChunkID]` citations for auditability.
+**Why this matters in production:** LLMs suffer from **"Lost in the Middle"** attention drop — they remember facts placed at the very top and very bottom of a long prompt far better than facts buried in the middle, so always put your #1 chunk at the edges. Also, asking the model to *print* `[Doc, Page, ChunkID]` makes audits easy, **but** don't blindly trust the model to copy IDs cleanly — validate in code that every cited ID actually appeared in the retrieved list before displaying it as a clickable link.
 
 ---
 
 ## 3. Corrective RAG (CRAG) vs Self-RAG
+
+Basic RAG is optimistic: it assumes the vector database always handed it the right chunks, and it trusts the first draft the LLM writes. In real life, a vague user question pulls weak chunks — and a tired prompt can still sneak an unsupported claim into an otherwise good answer. The diagram below adds two safety checkpoints: grading the **inputs** before writing (**CRAG**) and grading the **output** before replying (**Self-RAG**).
 
 ```mermaid
 flowchart TD
@@ -49,4 +55,4 @@ flowchart TD
     CHK -->|"Hallucination detected"| FIX["Self-RAG: Regenerate or Refuse"]
 ```
 
-Basic RAG blindly trusts whatever the vector DB returns; **Corrective RAG (CRAG)** grades retrieved chunks first and triggers query rewriting or fallback search when evidence is weak. **Self-RAG** adds a post-generation faithfulness check to catch unsupported claims before returning an answer to the user.
+**Why this matters in production:** Every extra grader and retry is another LLM call — which silently **doubles or triples your latency and token bill** if you run it on every casual question. Treat CRAG and Self-RAG like insurance: turn them on for high-stakes answers (compliance, medical, financial math) or only when initial search scores drop below a confidence threshold, while letting easy high-confidence hits take the fast path.

@@ -11,3 +11,4 @@ Architecture notes, engine internals, and certification prep across Azure & Micr
 | [`adf/`](adf/README.md) | Self-Hosted IR (SHIR), hybrid ingestion, tumbling windows, parameterization | Ready (6 visual guides) |
 | [`azure_devops/`](azure_devops/README.md) | Multi-stage YAML pipelines, GitOps, branch policies, `.dacpac` & DABs CI/CD | Ready (6 visual guides) |
 | [`azure_sql/`](azure_sql/README.md) | DP-800 architecture, security/concurrency internals, DiskANN & SQL AI | Ready (3 visual guides) |
+| [`azure_functions/`](azure_functions/README.md) | Serverless triggers, bindings, DE glue patterns, cold starts & timeout limits | Ready (3 visual guides) |

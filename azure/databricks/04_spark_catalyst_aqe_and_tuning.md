@@ -6,6 +6,8 @@ Visual-first guide to how Spark compiles and runs queries, spotting bottlenecks 
 
 ## 1. Execution Hierarchy (Job → Stage → Task) & Shuffles
 
+When a Spark pipeline suddenly jumps from 2 minutes to 40 minutes, throwing more workers at it rarely helps until you know *where* Spark had to move data across the network. Spark splits every query into a strict **Job → Stage → Task** hierarchy, and stage boundaries mark the exact spots where expensive shuffles happen. The flow below traces how an action gets compiled and executed.
+
 ```mermaid
 flowchart TD
     Q(["Action (write / count / collect)"]) --> CAT["Catalyst Optimizer<br/>(Filter pushdown + column pruning)"]
@@ -15,11 +17,13 @@ flowchart TD
     S2 --> T["Tasks (1 task per partition)"]
 ```
 
-Spark evaluates transformations lazily until an **action** triggers execution, allowing Catalyst to push filters down to Parquet and skip unused columns before reading disk. Narrow transformations stay inside one stage, while wide transformations (`join`, `groupBy`, `distinct`, `repartition`) trigger expensive **shuffles** across the network—the #1 source of slow pipelines.
+**Why this matters in production:** Because Spark is **lazy**, nothing actually runs until an action (`write`, `count`, `collect`) triggers **Catalyst** to reorder your filters and drop unused columns *before* reading Parquet. The catch: **every extra stage usually means another shuffle** (writing temp files to disk and shipping them across the network), so filtering early and avoiding unnecessary `distinct()`/`repartition()` calls cuts runtime far more than buying bigger VMs.
 
 ---
 
 ## 2. Adaptive Query Execution (AQE) Runtime Optimizations
+
+Spark's planner has to guess how many rows will survive a `WHERE` filter or join *before* it runs the query — and stale table stats make those guesses wildly wrong. **AQE** fixes that by pausing between stages, measuring the *real* shuffle sizes, and rewriting the rest of the plan on the fly. The diagram below shows the three automatic rescues AQE performs.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     AQE -->|"1 key has 80% of rows"| SK["3. Skew Join Optimization<br/>(Auto-splits giant partition)"]
 ```
 
-Static Spark plans often guess row counts wrong after filters or joins; **AQE** pauses between stages to inspect real data sizes and adapt the physical plan on the fly. It automatically merges tiny shuffle partitions, converts SortMerge joins to fast Broadcast joins when one side shrinks below the threshold, and splits skewed partitions to prevent single-task stragglers.
+**Catch:** AQE is on by default in modern Databricks Runtimes, *but* it only works on **shuffle boundaries** — it can't save you from a badly written Python UDF or a cross-join with zero keys. Also watch out for the classic override trap: hardcoding a fixed `spark.sql.shuffle.partitions` value or manually calling `.repartition()` before a join can keep AQE from coalescing or balancing partitions cleanly.
 
 ---
 
 ## 3. Join Strategies & Dynamic Partition Pruning (DPP)
+
+Joins are the #1 reason Spark jobs shuffle terabytes across the network, and picking the wrong join strategy can make the exact same query **10× slower**. Depending on how big each side is, Spark either ships the small table to every worker or shuffles and sorts both sides together. The flow below maps table sizes to the join strategy Spark picks.
 
 ```mermaid
 flowchart TD
@@ -43,11 +49,13 @@ flowchart TD
     J -->|"Large Fact + filtered Dim"| DPP["Dynamic Partition Pruning (DPP)<br/>(Skips irrelevant Fact partitions)"]
 ```
 
-**Broadcast Hash Join** eliminates shuffles entirely by sending a small dimension table to every executor—always verify `NULL` keys or skewed IDs don't bloat the broadcast table and trigger Driver OOM. When joining two massive tables, Spark falls back to **Sort-Merge Join**, while **Dynamic Partition Pruning** reads the filtered dimension keys first to skip unneeded Fact partitions.
+**Why this matters in production:** Think of **Broadcast Hash Join** as handing every worker a pocket cheat sheet of the small table so they never have to walk across the room to ask about a key. The catch is memory: forcing a `broadcast()` hint on a table that silently grows past a few hundred MB will crash the **Driver** and every **Executor** with `OutOfMemory` — and remember **DPP** only skips Fact data if your Fact table is actually partitioned/clustered on the join key.
 
 ---
 
 ## 4. Diagnosing Slow Jobs: Spill, Skew & OOM Fixes
+
+When a Spark job crawls or crashes, guessing fixes blindly wastes hours of cluster spend. The **Spark UI** almost always hands you one of four clear symptoms that point straight to the root cause. Use the lookup flow below to match what you see in the UI to the right fix.
 
 ```mermaid
 flowchart TD
@@ -58,4 +66,4 @@ flowchart TD
     SYM -->|"Millions of tiny files"| TF["Fix: Run OPTIMIZE / Liquid Clustering;<br/>coalesce() before write"]
 ```
 
-Always check the **Spark UI** before blindly throwing larger clusters at a slow job: **Spill (Disk)** means executors ran out of RAM during a shuffle/sort, and a single straggler task signals **data skew** (often caused by `NULL` or default `-1` join keys). Remove `.collect()`/`.toPandas()` on large DataFrames immediately to protect the Driver from crashing with OOM.
+**Catch:** **"99/100 tasks finished and 1 is stuck"** is almost never a broken VM — it is usually **data skew** where millions of `NULL`, empty string, or default `-1` keys all landed on the exact same worker. Filter out or split `NULL` keys *before* the join, and fix **Disk Spill** before scaling out blindly (writing spilled partitions to local SSD is often 10–50× slower than keeping them in RAM).

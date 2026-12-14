@@ -23,7 +23,7 @@ flowchart TD
 
 ## 2. Pre-Filtering vs Post-Filtering Trap
 
-When a user asks for the **top 10 matches** with a `WHERE` filter (like `InStock = 1`), the *order* of filtering vs. searching decides whether you get 10 rows or almost none.
+Real enterprise searches rarely search the *entire* database — users almost always add a metadata filter like `InStock = 1`, `tenant_id = 'acme'`, or `year = 2026`. When you ask a vector database for the **top 10 matches** plus a filter, the *order* in which it applies those two steps decides whether you get 10 good results or almost none. The diagram below contrasts the broken default approach against the safe order.
 
 ```mermaid
 flowchart TD
@@ -32,13 +32,13 @@ flowchart TD
     Q -->|"Pre-Filter (Safe)"| PRE["1. Filter InStock = 1 first<br/>2. Search valid vectors -> 10 rows!"]
 ```
 
-**Catch:** **Post-filtering** wastes your top-10 slots on rows you end up throwing away — a failure called **filter starvation**. Always filter metadata first (or pull a much bigger pool like top 100 before filtering) so the user still gets a full top 10.
+**Why this matters in production:** **Post-filtering** causes **filter starvation** — if 80% of your catalog is out of stock or belongs to another customer tenant, throwing away matches *after* picking the top 10 leaves the user staring at 2 results (or an empty screen) even though thousands of valid matches exist. The subtle trade-off is that pure **pre-filtering** on super-rare filters can slow down graph indexes like HNSW because the shortcut paths get broken up, so production DBs often combine filtered graph traversal with **oversampling** (fetching top 100 first) before returning the final 10.
 
 ---
 
 ## 3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking
 
-Neither meaning search nor keyword search alone is accurate enough for real enterprise docs — this flow runs **both**, merges the winners, and double-checks the top results before calling the LLM.
+If a user types an exact error code like `ERR-9021 replica lag`, meaning-only vector search might return generic "database slowdown" docs while keyword-only search misses paraphrases like "follower node falling behind." Neither signal alone is reliable enough for production enterprise docs. The pipeline below runs **both** searches in parallel, merges their ranked lists fairly, and then applies a smarter second-pass reader before calling the LLM.
 
 ```mermaid
 flowchart TD
@@ -51,4 +51,4 @@ flowchart TD
     RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM Context"])
 ```
 
-**Catch:** We don't run the **Cross-Encoder** on all 10 million chunks because reading query + chunk *together* is slow — we only run it on the **top 20** candidates so the final 3–5 chunks sent to the LLM are rock-solid. *(And **RRF** merges the two lists by **rank position**, so it doesn't matter that BM25 scores and Cosine scores use different scales.)*
+**Why this matters in production:** Think of this as a **funnel**: fast, cheap searches narrow 10 million chunks down to 50, **RRF** combines them using **rank position** (so it never cares that BM25 scores run `0–25` while Cosine runs `0–1`), and the slow **Cross-Encoder** only reads the **top 20** candidates deeply. Feeding the LLM 3–5 re-ranked gems instead of 20 noisy chunks doesn't just cut token cost — it actively *improves* answer accuracy by removing distracting near-misses.

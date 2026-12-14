@@ -6,6 +6,8 @@ Visual-first guide to ADF's core building blocks: how Linked Services, Datasets,
 
 ## 1. Core Anatomy (Connection → Schema → Work)
 
+If you're new to ADF, it's easy to confuse where credentials live, where file paths live, and where the actual work runs. Jamming everything into one rigid block forces you to edit dozens of places whenever a server name or folder path changes. The flow below separates **connection**, **data shape**, and **orchestration** into clean layers so each piece can be reused independently.
+
 ```mermaid
 flowchart TD
     LS["Linked Service<br/>(WHERE / HOW to connect: server, auth, IR)"] --> DS["Dataset<br/>(WHAT data: table name, folder, file format)"]
@@ -14,11 +16,13 @@ flowchart TD
     TRG(["Trigger"]) -->|"Starts with params"| PL
 ```
 
-Keep ADF layers cleanly decoupled: **Linked Services** store connection details and auth, **Datasets** describe the shape/path of a file or table, and **Pipelines** chain Activities together. Because Datasets and Linked Services can be parameterized, you rarely need to duplicate JSON objects when adding a new table or environment.
+**Analogy & trade-off:** Think of a **Linked Service** as the database address and key, a **Dataset** as a specific table or folder label, and a **Pipeline** as the recipe that chains work together. The non-obvious catch is that **Datasets aren't just documentation** — if you hardcode schema types or file paths inside a Dataset, ADF couples your pipeline to that exact table instead of keeping it generic.
 
 ---
 
 ## 2. Static (Bad) vs Parameterized (Reusable) Design
+
+Most teams start by cloning a Copy pipeline for their first 5 tables — it feels fast until the source system grows to 200 tables. Suddenly, updating one retry setting or renaming a target folder means editing and re-testing **200 separate JSON files**. The contrast below shows how replacing hardcoded names with parameters keeps the entire warehouse down to one reusable template.
 
 ```mermaid
 flowchart TD
@@ -28,11 +32,13 @@ flowchart TD
     G2 --> G3["Add table = 1 row in config table<br/>(Zero pipeline edits!)"]
 ```
 
-Hardcoding one pipeline per table turns a 500-table warehouse into a maintenance nightmare whenever a retry policy or sink path changes. Parameterizing Datasets and Pipelines lets you add new source tables simply by inserting a row in your metadata config table—with zero code deployment needed.
+**Why this matters in production:** Moving from static pipelines to a **parameterized** design turns onboarding a new table from a CI/CD deployment into a single SQL `INSERT`. The subtle catch is **debugging and SLA isolation** — when 200 tables share one pipeline, a single alert saying "Copy failed" isn't enough unless you log the table name and parameter values per iteration, and you'll often split mega-tables into their own tier so they don't delay tiny lookups.
 
 ---
 
 ## 3. Dynamic Expression & Variable Scope
+
+Dynamic pipelines fall apart fast when engineers mix up **Parameters** (locked at start time) with **Variables** (changed mid-run). Worse, ADF lets you write variable updates inside loops without warning you that two parallel iterations can step on each other's values. The flow below maps how read-only inputs, activity outputs, and mutable variables feed into expressions.
 
 ```mermaid
 flowchart TD
@@ -42,4 +48,4 @@ flowchart TD
     VAR -->|"Used inside"| EXP["Dynamic Content Expression<br/>(@concat('raw/', item().table, '/'))"]
 ```
 
-Use **Parameters** for immutable values passed into a pipeline at start time (environment, date, table list) and **Variables** for values that change mid-run (row counts, watermark timestamps, status flags). Careful inside `ForEach` loops: **Variables are pipeline-global**, so setting a variable inside a *parallel* `ForEach` causes race conditions where iterations overwrite each other.
+**Catch:** **Variables are pipeline-global, not loop-local** — if you run a *parallel* `ForEach` and call `Set Variable` inside it, iterations will silently overwrite each other in a classic race condition. Whenever you need per-item state inside a parallel loop, pass `@item()` straight into the activity expression (or move the logic into a child pipeline via `Execute Pipeline`, where each iteration gets its own isolated variable scope).

@@ -6,6 +6,8 @@ Visual-first guide to Fabric F-SKU capacity smoothing, bursting/throttling diagn
 
 ## 1. Capacity Units (CUs): Interactive vs Background Smoothing
 
+In Fabric, Spark notebooks, Dataflows, SQL queries, and Power BI reports all pull compute from one shared **F-SKU capacity pool**. Without a shock absorber, a single big nightly Spark job would hit 100% and freeze every live executive dashboard. The flow below shows how Fabric smooths spikes over time—and when it finally starts pushing back.
+
 ```mermaid
 flowchart TD
     CAP[("Fabric Capacity (F2 ... F2048 CUs)")]
@@ -17,11 +19,13 @@ flowchart TD
     CHK -->|"Sustained debt"| THR["Throttling (Interactive delays -> reject)"]
 ```
 
-Fabric lets workloads **burst** above 100% capacity briefly, then smooths **background jobs** across 24 hours and **interactive queries** across 5 minutes so one heavy Spark run doesn't instantly freeze BI dashboards. If cumulative debt stays high, Fabric throttles interactive delays first—use the **Fabric Capacity Metrics App** to spot the single worst DAX query, Dataflow, or Spark notebook burning CUs.
+**Why this matters in production:** Think of **bursting + smoothing** like a credit card for compute—it lets you borrow extra CUs during a short rush and pay it back smoothly over 5 minutes (interactive) or 24 hours (background). The nasty catch is **throttling lag**: a runaway job from *yesterday* can keep eating today's CU debt until interactive reports suddenly feel slow or start rejecting queries, so check the **Fabric Capacity Metrics App** to catch the exact offending item early.
 
 ---
 
 ## 2. CI/CD: Git Integration & Deployment Pipelines
+
+Editing notebooks, pipelines, and semantic models directly inside a live Production workspace works until one bad save breaks Monday morning's board deck with no undo button. You need version history, peer review, and a clean way to promote changes without accidentally pointing Prod reports at Dev tables. The pipeline below shows the standard three-stage promotion flow.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     TEST -->|"Validate + Approve"| PROD["Prod Workspace<br/>(Isolated F-SKU capacity)"]
 ```
 
-Link your **Dev workspace** to Azure DevOps Git so notebooks, pipelines, Lakehouses, and semantic models (PBIR/TMDL) are version-controlled and peer-reviewed via pull requests. Use **Fabric Deployment Pipelines** (or `fabric-cicd`) with **deployment rules** to swap environment-specific Lakehouse/Warehouse connections automatically as artifacts promote Dev → Test → Prod.
+**Why this matters in production:** Storing Power BI artifacts in **PBIR/TMDL** text formats finally makes Git pull-request diffs readable instead of opaque binary blobs. The classic gotcha is **hardcoded workspace/Lakehouse IDs**—without **Deployment Rules** (or `fabric-cicd` parameter files) swapping those IDs during promotion, your newly deployed Prod notebook will silently write straight into the Dev Lakehouse.
 
 ---
 
 ## 3. Star Schema & DP-600 Exam Quick Checklist
+
+Dumping everything into one giant flat table feels convenient when you're building a quick prototype, but it quickly turns DAX measures into slow, fragile spaghetti and bloats memory. Both VertiPaq (Import) and Direct Lake are engineered to slice and dice one specific shape of data fast: a clean **Star Schema**, shown below.
 
 ```mermaid
 flowchart TD
@@ -44,4 +50,4 @@ flowchart TD
     F --> TIP{{"Avoid: Bi-directional filters | Text keys<br/>Wide flat tables | Calculated cols on Facts"}}
 ```
 
-Keep Gold models in a strict **Star Schema** with **1-to-many single-direction** filters from wide Dimension tables down into tall, narrow Fact tables using integer surrogate keys. Remove unused columns, push heavy calculated columns upstream into Delta/Spark (not DAX), and verify Direct Lake models stay framed without falling back to DirectQuery.
+**Why this matters in production:** Every extra text column or DAX calculated column on a 100-million-row Fact table multiplies memory cost and stalls Direct Lake framing/column loads—push those calculations upstream into Spark or SQL so they're computed *once*, not on every query. And treat **bi-directional cross-filtering** as a last resort: it can silently introduce ambiguous filter paths that produce wrong totals without throwing an error.

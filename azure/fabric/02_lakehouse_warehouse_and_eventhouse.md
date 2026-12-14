@@ -6,6 +6,8 @@ Visual-first guide to picking the right Fabric data store and compute engine for
 
 ## 1. Engine Selection Decision Tree
 
+Fabric gives you four different storage engines that all sit on top of OneLake, which makes it easy to pick the wrong one for your team's day-to-day workflow. Choosing based on hype instead of how your team actually writes data leads to constant workarounds later. Use the decision tree below to match the engine to your workload and skills.
+
 ```mermaid
 flowchart TD
     Q(["What is your primary workload & skill?"])
@@ -15,11 +17,13 @@ flowchart TD
     Q -->|"Operational app OLTP (rows/JSON)"| SDB[("Fabric SQL Database<br/>(Auto-mirrors to OneLake)")]
 ```
 
-Pick **Lakehouse** when engineers transform raw files and Delta tables using Spark notebooks, **Warehouse** when SQL teams need full `INSERT`/`UPDATE`/`DELETE` with multi-table transactions, and **Eventhouse** (KQL) for high-velocity streaming telemetry. For operational app backends that also need analytics, **Fabric SQL Database** handles OLTP writes and automatically mirrors data into OneLake Delta tables.
+**Why this matters in production:** Think of picking an engine like picking a vehicle—every one of them gets data onto the OneLake highway, but you wouldn't use a dump truck (Spark) to deliver a single row from an app form (SQL Database). The practical catch is team friction: putting a T-SQL-only BI team inside a Lakehouse forces them to learn PySpark just to fix a bad row, whereas putting unstructured PDFs in a Warehouse doesn't work at all.
 
 ---
 
 ## 2. Read-Only SQL Analytics Endpoint vs Warehouse
+
+Both a Lakehouse and a Warehouse give you a SQL editor where you can write T-SQL queries, so at first glance they look interchangeable. That illusion breaks the moment you try to alter a table or run an `UPDATE` statement. The diagram below highlights the write boundary between the two and how they still work together.
 
 ```mermaid
 flowchart TD
@@ -29,11 +33,13 @@ flowchart TD
     FULL --> JOIN
 ```
 
-A common DP-600 exam trap is trying to run `INSERT`, `UPDATE`, or `CREATE TABLE` against a Lakehouse's **SQL Analytics Endpoint**—it is strictly **read-only** for data (you can only create SQL views, inline functions, and security rules). Both Lakehouse endpoints and Warehouses inside the same workspace can join each other seamlessly with 3-part names (`db.schema.table`) without copying data.
+**Catch:** Trying to run `INSERT`, `UPDATE`, or `CREATE TABLE` on a Lakehouse's **SQL Analytics Endpoint** is one of the most common DP-600 exam traps—it's strictly read-only for data, letting you create metadata objects like views, functions, and security rules only. The upside is that **3-part cross-database queries** (`db.schema.table`) work natively inside the same workspace, so SQL teams can blend Lakehouse dimensions with Warehouse facts without copying a single byte.
 
 ---
 
 ## 3. Mixing Lakehouse & Warehouse in One Medallion Stack
+
+Teams often feel forced into an all-or-nothing choice between "we're a Lakehouse shop" and "we're a Warehouse shop." In real companies, data engineers usually prefer Python for messy raw ingestion while analytics engineers prefer T-SQL for business marts. The medallion pattern below lets both groups use their strongest tool on the same OneLake foundation.
 
 ```mermaid
 flowchart TD
@@ -43,4 +49,4 @@ flowchart TD
     GLD --> BI(["Power BI Direct Lake<br/>(Zero-copy semantic model)"])
 ```
 
-You don't have to pick only one engine for the entire company: many enterprise teams land and cleanse raw files in a **Spark Lakehouse** (Bronze/Silver), then expose clean Silver tables via shortcuts or 3-part names so SQL engineers can build governed **Warehouse** Gold marts (or keep everything in Lakehouse `Publish` Delta tables for Direct Lake).
+**Why this matters in production:** Mixing engines keeps both teams productive, but it introduces a **CI/CD and governance seam**—you now manage permissions, deployment rules, and monitoring across two artifact types instead of one. If your entire team already knows PySpark well, keeping Gold inside the Lakehouse as `Publish` Delta tables is simpler and avoids paying Warehouse compute overhead on top of Spark.

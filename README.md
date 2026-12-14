@@ -8,7 +8,7 @@ Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, an
 
 | Folder | Focus | Status |
 | :--- | :--- | :--- |
-| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800) | Ready (28 visual guides) |
+| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800), Azure Functions | Ready (31 visual guides) |
 | [`ai_engineering/`](ai_engineering/README.md) | RAG, hybrid search, ReAct/multi-agent, MCP, guardrails, caching, serving & evals | Ready (6 visual guides) |
 | [`apis/`](apis/README.md) | REST/FastAPI hosting, OAuth2/OIDC, cursor pagination, webhooks, 429 fallbacks, SSE | Ready (5 visual guides) |
 
@@ -18,3 +18,4 @@ Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, an
 - [`azure/adf/`](azure/adf/README.md) — SHIR, hybrid ingestion, tumbling windows, CI/CD
 - [`azure/azure_devops/`](azure/azure_devops/README.md) — Multi-stage YAML pipelines, GitOps, `.dacpac` & DABs CI/CD
 - [`azure/azure_sql/`](azure/azure_sql/README.md) — DP-800 architecture, security/concurrency internals, DiskANN & SQL AI
+- [`azure/azure_functions/`](azure/azure_functions/README.md) — Beginner-friendly serverless triggers, bindings, DE glue patterns & limits

@@ -72,9 +72,13 @@ flowchart TD
     JSON[/"JSON Payload ($ root)"/] -->|"Single value"| JV["JSON_VALUE()"]
     JSON -->|"Object {} or Array []"| JQ["JSON_QUERY()"]
     JSON -->|"Array -> rows"| OJ[["OPENJSON() + CROSS APPLY"]]
+    JSON -->|"Filter & index"| IDX{{"JSON_PATH_EXISTS vs JSON_CONTAINS<br/>Computed Col Index / CREATE JSON INDEX"}}
+```
+
+```mermaid
+flowchart TD
     SQL[("SQL Tables")] -->|"Key:Val / Array"| BLD["JSON_OBJECT() / JSON_ARRAY()"]
     SQL -->|"Nested JSON"| FJ["FOR JSON PATH (WITHOUT_ARRAY_WRAPPER)"]
-    JSON -->|"Filter & index"| IDX{{"JSON_PATH_EXISTS vs JSON_CONTAINS<br/>Computed Col Index / CREATE JSON INDEX"}}
 ```
 
 **Catch:** The most common bug is returning `NULL` silently because you used **`JSON_VALUE()`** on an object or array — it only returns scalars, while **`JSON_QUERY()`** returns `{}` or `[]`. In production, avoid parsing JSON blobs in `WHERE` clauses unindexed: either promote hot keys to indexed computed columns or use the native binary **`JSON` type** with **`CREATE JSON INDEX`** (requires a clustered primary key).
@@ -92,6 +96,10 @@ flowchart TD
     S -->|"Strict format (email / SKU)"| RX["REGEXP_LIKE / REGEXP_REPLACE"]
     S -->|"Typos / messy names"| FZ["EDIT_DISTANCE / JARO_WINKLER_SIMILARITY"]
     S -->|"Meaning, not exact words"| VEC[("Vector Search (see Part 3)")]
+```
+
+```mermaid
+flowchart TD
     AI(["Copilot / MCP Authoring"]) --> CTX{{"copilot-instructions.md + .vscode/mcp.json"}}
     CTX --> RBAC["Enforces existing least-privilege RBAC"]
 ```

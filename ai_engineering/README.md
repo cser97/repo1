@@ -10,3 +10,4 @@ Visual-first system design guides distilled from your `AI/notes` (`T1–T13`), `
 4. [Agents, ReAct, Multi-Agent Swarms & MCP](04_agents_react_multiagent_and_mcp.md)
 5. [Memory, Guardrails, Semantic Caching & Routing](05_memory_guardrails_caching_and_routing.md)
 6. [Streaming Serving, Fine-Tuning & LLMOps Evals](06_serving_finetuning_and_llmops_evals.md)
+7. [RAG Architectures & Types (Naive, Advanced, Modular, Agentic, GraphRAG)](07_rag_architectures_and_types.md)

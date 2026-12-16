@@ -13,6 +13,10 @@ flowchart TD
     DEV(["SDK-Style .sqlproj in Git"]) --> CI{{"CI Build + tSQLt Unit Tests"}}
     CI --> DAC[/"Artifact: .dacpac"/]
     DAC -->|"OIDC (passwordless)"| DEP[["SqlPackage Deploy<br/>Deploy & Drift Reports"]]
+```
+
+```mermaid
+flowchart TD
     CHG(["Need to track row changes?"]) -->|"Keys only (lightest)"| CT["Change Tracking<br/>Azure Functions SQL Trigger"]
     CHG -->|"Before & after values"| CDC["CDC (tx log)<br/>Auditing / ETL history"]
     CHG -->|"Real-time JSON push"| CES["Change Event Streaming<br/>Azure Event Hubs"]
@@ -31,6 +35,10 @@ flowchart TD
     DMK["1. Database Master Key"] --> DSC["2. Database Scoped Credential<br/>(Managed Identity)"]
     DSC --> MOD[["3. CREATE EXTERNAL MODEL<br/>(e.g. text-embedding-3-small)"]]
     MOD -->|"AI_GENERATE_EMBEDDINGS"| VEC[("VECTOR(1536) Column<br/>FLOAT32 = 6 KB/row | FLOAT16 = 3 KB")]
+```
+
+```mermaid
+flowchart TD
     UPD(["Row text updated"]) -->|"Re-embed (< sec)"| FN[["Change Tracking +<br/>Azure Functions SQL Trigger"]]
     UPD -->|"Batch / low-code"| JOB["Logic Apps / Trigger NULL flag"]
 ```

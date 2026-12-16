@@ -15,6 +15,10 @@ flowchart TD
     Q -->|"App Users / AI Agents"| DDM["Dynamic Data Masking<br/>Masks output (not real encryption)"]
     Q -->|"Other Tenants / Users"| RLS["Row-Level Security<br/>Filter Function + Security Policy"]
     AE --> DET["Deterministic = equality joins<br/>Randomized + Enclave = range/pattern"]
+```
+
+```mermaid
+flowchart TD
     ID(["Passwordless Access"]) --> MI["Managed Identity (Entra ID)<br/>+ Database Scoped Credential"]
     ID --> PRM{{"DENY always overrides GRANT<br/>App calls Stored Proc: EXECUTE only"}}
 ```

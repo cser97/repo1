@@ -1,4 +1,4 @@
-# 06 — Streaming Serving, Fine-Tuning & LLMOps Evals
+# 07 — Streaming Serving, Fine-Tuning & LLMOps Evals
 
 Visual-first guide to real-time SSE token streaming, Ollama vs vLLM serving, LoRA/QLoRA fine-tuning decisions, and automated RAG Triad / Ragas evaluation with tracing.
 

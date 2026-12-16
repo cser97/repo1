@@ -1,4 +1,4 @@
-# 04 — Agents, ReAct, Multi-Agent Swarms & MCP
+# 05 — Agents, ReAct, Multi-Agent Swarms & MCP
 
 Visual-first guide to when to use deterministic code vs autonomous agents, the ReAct loop, Supervisor-Worker multi-agent systems, MCP, and safe SQL tool guardrails.
 

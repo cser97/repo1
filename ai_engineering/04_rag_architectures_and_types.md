@@ -1,4 +1,4 @@
-# 07 — RAG Architectures & Types (Complete Map)
+# 04 — RAG Architectures & Types (Complete Map)
 
 Visual-first guide comparing all 5 core RAG architectures — from basic Naive RAG to production Advanced, Modular, Agentic, and GraphRAG. Runnable Python implementations live in `Projectx/agentic-ai-playbook/01_advanced_rag/`.
 

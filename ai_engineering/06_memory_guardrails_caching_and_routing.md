@@ -1,4 +1,4 @@
-# 05 — Memory, Guardrails, Semantic Caching & Routing
+# 06 — Memory, Guardrails, Semantic Caching & Routing
 
 Visual-first guide to managing multi-turn conversation memory, layered safety guardrails, Redis semantic caching, and SLM-vs-LLM smart routing gateways.
 

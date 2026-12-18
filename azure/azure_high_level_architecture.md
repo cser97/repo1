@@ -107,35 +107,55 @@ sequenceDiagram
 
 ---
 
-### 5. Step 2 — Where & What Can You Touch? (Scope & Two Planes)
+### 5A. Step 2A — Where Can You Touch? (Scope Inheritance)
 
-Azure RBAC inherits **top-down** by scope, and splits **managing the resource** (Control Plane) from **reading data inside it** (Data Plane)—which is why `Contributor` still gets `403` when reading Storage or Key Vault data.
+Azure permissions flow **top-down** like nested folders. Granting a role at a parent level (like `Subscription`) automatically applies to every Resource Group and service underneath it.
 
 ```mermaid
 flowchart LR
     MG["Management Group"] --> SUB["Subscription"] --> RG["Resource Group"] --> RES["Resource (ADLS / SQL / KV)"]
 ```
 
-```mermaid
-flowchart TD
-    ID(["Entra Identity (Group / MI / SP)"]) --> SPLIT{{"Two Separate Permission Planes"}}
-    SPLIT -->|"Manage the resource (Portal / ARM)"| CTRL["Control Plane (Azure RBAC)<br/>Owner | Contributor | Reader | User Access Admin"]
-    SPLIT -->|"Read / write actual data"| DATA["Data Plane (Service-Specific)<br/>ADLS: Storage Blob Data Contributor<br/>KV: Key Vault Secrets User<br/>Databricks: Unity Catalog (USE/SELECT)<br/>SQL: db_datareader / Custom Role"]
-```
-
-**Catch:** Think of the **Control Plane** as holding keys to rename or delete the filing cabinet, while the **Data Plane** controls who can open the folders inside. A **Private Endpoint** only hides the network door—it never replaces RBAC.
+**Rule:** Assign permissions at the **lowest scope** possible (usually the Resource Group or single Resource), never at the Subscription level unless you truly mean "everything."
 
 ---
 
-### 6. Step 3 — Concrete Walkthrough: Portal → `Sales-SQL-DB`
+### 5B. Step 2B — What Can You Touch? (Control Plane vs. Data Plane)
 
-Follow one real example from the **Azure Portal** (`rg-sales-prod`) down into **one database (`Sales-SQL-DB`)** to see the two planes in action.
+Azure splits **managing a service** (Control Plane) from **reading the data inside it** (Data Plane). That is why `Contributor` can resize or delete a Storage Account in the Portal, yet still gets `403 Access Denied` when reading files inside it.
 
 ```mermaid
 flowchart TD
-    P["1. Portal IAM on rg-sales-prod (Control Plane)<br/>Reader (view) | Contributor (resize/delete) | User Access Admin (grant roles) | Owner (all)"]
-    P -->|"Connect inside the database"| DB["2. Inside Sales-SQL-DB (Data Plane)<br/>db_owner (full SQL) | db_datareader (SELECT) | WebAppRole (EXEC proc only)"]
+    ID(["Entra Identity (Group / MI / SP)"]) --> SPLIT{{"Two Permission Planes"}}
+    SPLIT -->|"Manage service in Portal"| CTRL["Control Plane (Azure RBAC)<br/>Owner | Contributor | Reader"]
+    SPLIT -->|"Read / write data inside"| DATA["Data Plane (Service Roles)<br/>ADLS: Storage Blob Data Contributor<br/>KV: Key Vault Secrets User | SQL: db_datareader"]
 ```
+
+**Catch:** A **Private Endpoint** only puts your service inside a locked private network so the public internet cannot reach it—it never replaces RBAC badge checks.
+
+---
+
+### 6. Step 3 — Visual Walkthrough: Azure Portal → `Sales-SQL-DB`
+
+Follow one concrete request from the **Azure Portal** (`rg-sales-prod`) down into **one database (`Sales-SQL-DB`)**. Notice how Portal roles manage the server box, while SQL roles control the tables inside.
+
+```mermaid
+flowchart TD
+    PORTAL(["Azure Portal: rg-sales-prod<br/>(Control Plane)"])
+    PORTAL -->|"View only"| R["Reader"]
+    PORTAL -->|"Create / resize / delete"| C["Contributor"]
+    PORTAL -->|"Assign IAM roles"| U["User Access Admin"]
+    PORTAL -->|"Full Portal + IAM"| O["Owner"]
+
+    C -->|"Connect into database"| DB(["Inside Sales-SQL-DB<br/>(Data Plane)"])
+    O -->|"Connect into database"| DB
+
+    DB -->|"Full SQL + DDL"| DBO["db_owner"]
+    DB -->|"Read all tables"| DBR["db_datareader"]
+    DB -->|"Run procs only (Prod App)"| APP["WebAppRole"]
+```
+
+**Catch:** Being `Contributor` on `rg-sales-prod` lets you delete `Sales-SQL-DB`, but **does not** let you `SELECT` a single row inside it. Even `db_owner` inside SQL cannot read **Always Encrypted** columns without Key Vault access.
 
 | Layer | Role | Can Do | Cannot Do |
 | :--- | :--- | :--- | :--- |

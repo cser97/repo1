@@ -4,9 +4,32 @@ Visual-first architecture and exam concepts for Azure SQL / SQL Server 2025 / Fa
 
 ---
 
-## 1. Data Protection & Least Privilege Identity
+## 1. Roles, Access & Data Protection
 
-"Encrypt the database" is not a single decision — the right defense depends on **who** you are trying to keep out of the data (an admin, a curious app user, or another customer tenant). This map pairs each threat with the matching SQL control and shows how passwordless identities tie it together.
+"Encrypt the database" is not a single decision — security in Azure SQL flows through three layers: **Authentication** (who you are), **Authorization** (what roles/permissions you hold), and **Data Protection** (what rows or columns you can actually see).
+
+```mermaid
+flowchart TD
+    WHO(["1. Authentication<br/>Who are you?"])
+    WHO -->|"Best Practice"| ENTRA["Microsoft Entra ID<br/>(Users, Groups, Managed Identity)<br/>CREATE USER ... FROM EXTERNAL PROVIDER"]
+    WHO -->|"Legacy / Break-glass"| SQLLOGIN["SQL Login + Password<br/>(master DB login -> DB user)"]
+
+    ENTRA --> AUTHZ
+    SQLLOGIN --> AUTHZ
+
+    AUTHZ(["2. Authorization<br/>What can you touch?"])
+    AUTHZ -->|"Broad Built-in"| BUILTIN["db_datareader | db_datawriter<br/>db_ddladmin | db_owner"]
+    AUTHZ -->|"Least Privilege (Prod)"| CUSTOM["Custom Role (e.g. AppRole)<br/>GRANT EXECUTE ON SCHEMA::dbo<br/>DENY raw table SELECT/INSERT"]
+
+    BUILTIN --> DATA
+    CUSTOM --> DATA
+
+    DATA(["3. Data Protection<br/>What do you see?"])
+    DATA -->|"Hide rows by tenant/user"| RLS["Row-Level Security (RLS)<br/>Filter Function + Policy"]
+    DATA -->|"Mask output (not encryption)"| DDM["Dynamic Data Masking (DDM)<br/>UNMASK only for privileged roles"]
+    DATA -->|"Hide from DBAs & Admins"| AE["Always Encrypted<br/>Key stays in Key Vault / client"]
+    DATA -->|"Disk & backups at rest"| TDE["TDE (On by default)<br/>Protects stolen .mdf/.bak files"]
+```
 
 ```mermaid
 flowchart TD
@@ -17,11 +40,15 @@ flowchart TD
     AE --> DET["Deterministic = equality joins<br/>Randomized + Enclave = range/pattern"]
 ```
 
-```mermaid
-flowchart TD
-    ID(["Passwordless Access"]) --> MI["Managed Identity (Entra ID)<br/>+ Database Scoped Credential"]
-    ID --> PRM{{"DENY always overrides GRANT<br/>App calls Stored Proc: EXECUTE only"}}
-```
+| Concept | What It Does | Production / Exam Gotcha |
+| :--- | :--- | :--- |
+| **Entra ID + Managed Identity** | Passwordless auth (`FROM EXTERNAL PROVIDER`) | Prefer Entra **Groups** over individual users to manage access in one place. |
+| **Contained DB User** | User lives inside the user DB (no `master` login) | Keeps DBs portable across servers/failovers without orphaned logins. |
+| **`db_datareader` / `db_datawriter`** | Read or write **all** tables in the DB | Too broad for apps; best for analyst read-only roles. |
+| **`db_ddladmin` / `db_owner`** | Schema DDL vs. full DB control | `db_owner` still **cannot** bypass **Always Encrypted** (keys live outside SQL). |
+| **Custom Role + `EXECUTE`** | App only calls Stored Procedures | Limits blast radius if app credentials leak; blocks raw `SELECT *` or `DROP`. |
+| **`DENY` vs `GRANT`** | Explicit block vs. explicit allow | **`DENY` always wins** over `GRANT` (except `db_owner` / `sysadmin`). |
+| **TDE vs Always Encrypted** | TDE = disk/backup; AE = column-level | **TDE** doesn't stop a DBA running `SELECT`; **Always Encrypted** does. |
 
 **Catch:** Never pitch **Dynamic Data Masking (DDM)** as real security — anyone with ad-hoc query access can still infer masked values using `WHERE` probes, whereas **Always Encrypted** keeps the key outside SQL so even DBAs see ciphertext. On the trade-off side, **Deterministic** encryption enables joins but leaks duplicate patterns; **Randomized** stops pattern leaks but requires **Secure Enclaves** for rich searches.
 

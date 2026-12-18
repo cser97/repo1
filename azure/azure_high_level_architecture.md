@@ -133,22 +133,90 @@ flowchart LR
 
 ---
 
-## 5. Roles & Access Control (Control vs Data Plane)
+## 5. Roles & Access Control (Scope, Identities & Two Planes)
 
-One of the most confusing Azure bugs is having `Owner` or `Contributor` on a storage account or database and still getting a `403 Access Denied` error when reading data. That happens because Azure splits **managing the resource** from **reading the rows inside it** across two separate permission layers.
+One of the most confusing Azure bugs is having `Owner` or `Contributor` on a storage account or Key Vault and still getting a `403 Access Denied` error when reading data. That happens because Azure RBAC inherits **top-down** by scope, and splits **managing the resource** from **reading the data inside it** across two separate permission planes.
 
 ```mermaid
 flowchart TD
-    ENTRA(["Microsoft Entra ID"]) --> MI["Managed Identity / Service Principal"]
-    ENTRA --> GRP["Human Security Groups"]
-    MI --> CTRL{{"Control Plane (Azure RBAC)"}}
-    GRP --> CTRL
-    CTRL -->|"Manage resource"| OPS["Owner / Contributor / Reader"]
-    MI --> DATA{{"Data Plane (Row / File / Table)"}}
-    GRP --> DATA
-    DATA -->|"ADLS files"| ACL["Storage Blob Data Contributor + ACLs"]
-    DATA -->|"Delta tables"| UC["Unity Catalog (USE / SELECT / MODIFY)"]
-    DATA -->|"SQL tables"| SQLR["db_datareader / db_datawriter"]
+    SCOPE(["RBAC Inheritance (Top-Down)"])
+    SCOPE --> MG["Management Group"] --> SUB["Subscription"] --> RG["Resource Group"] --> RES["Resource (ADLS / SQL / KV)"]
+
+    ID(["Entra ID Identities"])
+    ID -->|"Humans"| GRP["Entra Security Groups"]
+    ID -->|"Azure Services"| MI["Managed Identity<br/>(System or User-Assigned)"]
+    ID -->|"CI/CD (DevOps / GitHub)"| SP["Service Principal / OIDC<br/>(Passwordless Federation)"]
+
+    GRP --> SPLIT
+    MI --> SPLIT
+    SP --> SPLIT
+
+    SPLIT{{"Two Separate Permission Planes"}}
+    SPLIT -->|"Manage the resource"| CTRL["Control Plane (Azure RBAC)<br/>Owner | Contributor | Reader<br/>User Access Administrator"]
+    SPLIT -->|"Read/write actual data"| DATA["Data Plane (Service-Specific)<br/>ADLS: Storage Blob Data Contributor + ACLs<br/>KV: Key Vault Secrets User<br/>Databricks: Unity Catalog (USE/SELECT)<br/>SQL: db_datareader / Custom Role"]
 ```
 
+| Concept | Plain-English Rule | Production Gotcha |
+| :--- | :--- | :--- |
+| **RBAC Inheritance** | Permissions flow down (`Subscription` → `RG` → `Resource`) | Granting `Contributor` at Subscription level gives write access to **every** resource underneath. |
+| **Control vs. Data Plane** | `Contributor` manages the resource; Data roles read data | `Contributor` on ADLS Gen2 or Key Vault **still gets `403`** when reading files/secrets without a Data Plane role. |
+| **`Owner` vs. `Contributor`** | `Owner` = `Contributor` + manage RBAC | `Contributor` **cannot** assign roles to others (e.g., can't grant an app's Managed Identity access to Storage). |
+| **System vs. User-Assigned MI** | **System** = 1:1 with resource; **User-Assigned** = standalone & shared | Use **User-Assigned MI** when multiple apps/pipelines share one identity or need permissions *before* deploy. |
+| **Key Vault RBAC** | **Azure RBAC** (modern) vs. Vault Access Policy (legacy) | Prefer **Azure RBAC** (`Key Vault Secrets User` to read, `Key Vault Secrets Officer` to manage). |
+
 **Catch:** Think of the **Control Plane** as holding the keys to rename or delete the filing cabinet, while the **Data Plane** controls who is allowed to open the folders inside. Always bind both layers to **Entra security groups** or **Managed Identities** rather than named individuals — otherwise every team transfer turns into a broken pipeline or an orphaned admin account.
+
+---
+
+## 6. Entra ID & Identity Essentials
+
+Before any RBAC role can be checked, **Microsoft Entra ID** (formerly Azure AD) acts as the single identity directory for all your subscriptions, humans, apps, and CI/CD pipelines.
+
+```mermaid
+flowchart TD
+    TENANT(["Microsoft Entra ID Tenant<br/>(One Identity Directory)"])
+    TENANT -->|"Trusts"| SUBS["Multiple Azure Subscriptions<br/>(Dev / UAT / Prod)"]
+    TENANT --> HUM["Human Users & Groups<br/>+ MFA / Conditional Access"]
+    TENANT --> PIM["PIM (Just-In-Time)<br/>Eligible -> Active for 1-4 hrs"]
+    TENANT --> APPREG["App Registration (Blueprint)<br/>-> Service Principal (Local Identity)"]
+    APPREG -->|"OIDC Federation"| CICD["Azure DevOps / GitHub<br/>(No client secrets needed)"]
+    TENANT --> MI["Managed Identity<br/>(Azure-managed Service Principal)"]
+```
+
+| Identity Concept | Plain-English Rule | Production Gotcha |
+| :--- | :--- | :--- |
+| **Tenant vs. Subscription** | 1 Entra **Tenant** = identity directory; **Subscriptions** = billing & resource boundaries | Moving a subscription to a different Tenant wipes or breaks existing RBAC role assignments. |
+| **App Registration vs. Service Principal** | **App Registration** = global app blueprint; **Service Principal** = local instance in your tenant | You assign RBAC roles to the **Service Principal**, not the App Registration. |
+| **Managed Identity (MI)** | A Service Principal whose credentials Azure rotates automatically | Zero secrets to store; always prefer MI over raw Service Principal client secrets. |
+| **OIDC Workload Federation** | CI/CD exchanges a short-lived GitHub/ADO token for an Entra token | Replaces expiring client secrets in pipeline variable groups. |
+| **PIM (Privileged Identity Mgmt)** | Users are **Eligible** for `Owner`/`Contributor`, not permanently active | Forces MFA + justification + time limit (e.g., 2 hrs) before prod changes. |
+
+---
+
+## 7. Walkthrough: Root Portal → Roles → Inside 1 App (`Sales-SQL-DB`)
+
+Tracing one concrete path from the **Root Azure Portal** (`Entra Tenant` → `Subscription` → `Resource Group`) down into each **Portal Role**, and finally **inside 1 app (`Sales-SQL-DB`)**.
+
+```mermaid
+flowchart TD
+    PORTAL(["1. Root Azure Portal<br/>Entra Tenant -> Subscription -> rg-sales-prod"])
+    PORTAL -->|"IAM Tab (Control Plane)"| ROLES["2. Portal Roles on Resource Group<br/>Reader | Contributor | User Access Admin | Owner"]
+    ROLES -->|"Connect inside 1 App"| APP["3. Inside 1 App: Sales-SQL-DB (Data Plane)<br/>Entra Admin | db_datareader | WebAppRole"]
+```
+
+### Level 1: Portal Roles on `rg-sales-prod` (Control Plane)
+
+| Portal Role | Can See / Do in Portal | Cannot See / Do |
+| :--- | :--- | :--- |
+| **`Reader`** | View `Sales-SQL-DB` settings, CPU metrics, and logs. | Cannot resize/delete the DB, edit firewall, or assign roles. Cannot read SQL rows. |
+| **`Contributor`** | Create, resize, restart, or delete `Sales-SQL-DB`; edit firewall/networking. | **Cannot** grant roles in IAM. **Cannot** automatically query rows inside SQL. |
+| **`User Access Administrator`** | Open **Access Control (IAM)** and assign roles to users, groups, or Managed Identities. | Cannot create, edit, or delete `Sales-SQL-DB` or read data. |
+| **`Owner`** | Full `Contributor` + `User Access Administrator` control. | Still cannot bypass inside-app locks like **Always Encrypted** (keys live in Key Vault). |
+
+### Level 2: Stepping Inside 1 App (`Sales-SQL-DB` — Data Plane)
+
+| Inside `Sales-SQL-DB` | Can See / Do Inside the DB | Cannot See / Do |
+| :--- | :--- | :--- |
+| **Entra Admin / `db_owner`** | Create/drop tables, run any query, manage DB users. | Cannot read `Always Encrypted` columns without Key Vault key access. |
+| **`db_datareader`** | Run `SELECT` on tables and views. | Cannot `INSERT`, `UPDATE`, `DELETE`, or `DROP` tables. |
+| **`WebAppRole` (Least Privilege)** | Call `EXEC dbo.usp_PlaceOrder`; see only its own tenant rows (RLS). | Cannot run `SELECT *` or `DROP` on `dbo.Orders`; sees masked emails (DDM). |

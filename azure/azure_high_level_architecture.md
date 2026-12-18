@@ -147,8 +147,9 @@ flowchart TD
     PORTAL -->|"Assign IAM roles"| U["User Access Admin"]
     PORTAL -->|"Full Portal + IAM"| O["Owner"]
 
-    C -->|"Connect into database"| DB(["Inside Sales-SQL-DB<br/>(Data Plane)"])
-    O -->|"Connect into database"| DB
+    C -->|"Network traffic"| PE{{"Private Endpoint<br/>(Private Network Door)"}}
+    O -->|"Network traffic"| PE
+    PE -->|"Pass RBAC + SQL auth"| DB(["Inside Sales-SQL-DB<br/>(Data Plane)"])
 
     DB -->|"Full SQL + DDL"| DBO["db_owner"]
     DB -->|"Read all tables"| DBR["db_datareader"]

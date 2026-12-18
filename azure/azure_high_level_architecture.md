@@ -59,28 +59,20 @@ flowchart LR
 
 ## Part 2: Security & Roles (`Who → Where → What`)
 
-### 4. Step 1 — Who Are You? (Entra ID & Passwordless Auth)
+### 4A. Step 1A — Who Are You? (The 3 Identity Types in Entra ID)
 
-Before any permission is checked, **Microsoft Entra ID** (formerly Azure AD) serves as the single identity directory for all humans, apps, and pipelines—replacing hardcoded passwords with short-lived tokens.
+Think of **Microsoft Entra ID** (formerly Azure AD) as your company's master ID badge office. Instead of giving out shared database passwords, Entra ID issues **three kinds of badges** depending on who is logging in:
+
+1. **Humans & Security Groups**: Employees logging in with email + MFA (plus **PIM** for temporary 1–4 hr admin access).
+2. **Managed Identity (MI)**: An automatic badge Azure gives to an Azure service (like ADF or an App) so it logs in with **zero passwords**.
+3. **Service Principal (via OIDC)**: A badge for external tools like GitHub Actions or Azure DevOps to deploy into Azure without storing expiring client secrets.
 
 ```mermaid
 flowchart TD
-    TENANT(["Microsoft Entra ID Tenant<br/>(Single Identity Directory)"])
-    TENANT --> HUM["Humans & Security Groups<br/>(+ MFA & PIM Just-In-Time)"]
-    TENANT --> MI["Managed Identity<br/>(Azure-rotated, zero secrets)"]
-    TENANT --> OIDC["App Registration -> Service Principal<br/>(OIDC Federation for CI/CD)"]
-```
-
-```mermaid
-sequenceDiagram
-    participant APP as ADF / Databricks
-    participant ID as Entra ID (MI)
-    participant KV as Key Vault
-    participant DATA as ADLS / SQL (Private Endpoint)
-    APP->>ID: Request short-lived token
-    ID-->>APP: Scoped OAuth2 token
-    APP->>KV: Fetch external secret (optional)
-    APP->>DATA: Read data over Private Endpoint (RBAC/ACL checked)
+    TENANT(["Microsoft Entra ID Tenant<br/>(Master ID Badge Office)"])
+    TENANT --> HUM["1. Humans & Groups<br/>(+ MFA & PIM Just-In-Time)"]
+    TENANT --> MI["2. Managed Identity<br/>(For Azure Services: ADF, Apps)"]
+    TENANT --> OIDC["3. Service Principal (OIDC)<br/>(For CI/CD: GitHub, Azure DevOps)"]
 ```
 
 | Identity Term | What It Means in Plain English |
@@ -90,6 +82,28 @@ sequenceDiagram
 | **Managed Identity (MI)** | An automatic ID badge Azure gives to a service (like ADF or an App) so it logs in with **zero passwords**. |
 | **Service Principal** | A login badge for external tools like GitHub Actions or Azure DevOps to deploy into Azure. |
 | **PIM (Just-In-Time)** | Temporary admin access (e.g., 2 hours with MFA) instead of leaving someone as permanent `Owner`. |
+
+---
+
+### 4B. Step 1B — How Passwordless Auth Works at Runtime
+
+Once a service like **ADF** or **Databricks** has a Managed Identity badge, here is what happens every time a pipeline runs—without any password stored in code:
+
+1. **Get a temporary pass**: ADF asks Entra ID for a short-lived OAuth2 token using its Managed Identity.
+2. **Fetch external secrets (if needed)**: If it needs an external API key (not an Azure service), it shows that token to **Key Vault** to grab the secret at runtime.
+3. **Connect privately**: It talks to **ADLS** or **Azure SQL** over a **Private Endpoint** (no public internet), and the target checks **RBAC / ACLs** before returning data.
+
+```mermaid
+sequenceDiagram
+    participant APP as ADF / Databricks
+    participant ID as Entra ID (MI)
+    participant KV as Key Vault
+    participant DATA as ADLS / SQL (Private Endpoint)
+    APP->>ID: 1. Request short-lived token
+    ID-->>APP: Scoped OAuth2 token
+    APP->>KV: 2. Fetch external secret (optional)
+    APP->>DATA: 3. Read data over Private Endpoint (RBAC/ACL checked)
+```
 
 ---
 

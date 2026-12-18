@@ -97,3 +97,118 @@ flowchart TD
 ```
 
 **Catch:** In **DAB 2.0+**, the default runtime is **unauthenticated** if you forget to configure an auth provider — always declare **`EntraID`** explicitly before exposing an endpoint outside local dev. Also remember **SQL MCP Server** intentionally blocks raw NL-to-SQL and DDL, trading ad-hoc flexibility for safe, auditable tools your security team can actually approve.
+
+---
+
+## Appendix: AI, CI/CD & Integration Syntax (Ordered 1–5)
+
+<details>
+<summary><b>1. CI/CD (.dacpac / SqlPackage) & Change Tracking vs. CDC</b></summary>
+
+```bash
+dotnet build MyDatabase.sqlproj -c Release
+SqlPackage /Action:DeployReport /SourceFile:bin/Release/MyDatabase.dacpac /TargetConnectionString:"Server=myserver.database.windows.net;Database=ProdDB;Authentication=Active Directory Default;" /OutputPath:DeployReport.xml
+SqlPackage /Action:Publish /SourceFile:bin/Release/MyDatabase.dacpac /TargetConnectionString:"Server=myserver.database.windows.net;Database=ProdDB;Authentication=Active Directory Default;"
+```
+
+```sql
+-- Change Tracking (lightweight keys)
+ALTER DATABASE SalesDB SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS, AUTO_CLEANUP = ON);
+ALTER TABLE dbo.Products ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);
+SELECT ct.ProductID, ct.SYS_CHANGE_OPERATION FROM CHANGETABLE(CHANGES dbo.Products, 10) AS ct;
+
+-- Change Data Capture (full row history)
+EXEC sys.sp_cdc_enable_db;
+EXEC sys.sp_cdc_enable_table @source_schema = N'dbo', @source_name = N'Products', @role_name = NULL;
+```
+
+</details>
+
+<details>
+<summary><b>2. External Models, Native VECTOR & Pre-Computed Embeddings</b></summary>
+
+```sql
+CREATE MASTER KEY ENCRYPTION BY PASSWORD = 'Strong_Master_Key_Password_123!';
+CREATE DATABASE SCOPED CREDENTIAL [https://azure.com] WITH IDENTITY = 'Managed Identity';
+
+CREATE EXTERNAL MODEL MyEmbeddingModel WITH (
+    LOCATION = 'https://azure.com', API_FORMAT = 'Azure OpenAI',
+    MODEL_TYPE = EMBEDDINGS, MODEL = 'text-embedding-3-small', CREDENTIAL = [https://azure.com]
+);
+
+CREATE TABLE dbo.Products (
+    ProductID INT PRIMARY KEY, ProductName NVARCHAR(100), Category NVARCHAR(50),
+    Description NVARCHAR(MAX), DescriptionVector VECTOR(1536)
+);
+
+UPDATE dbo.Products
+SET DescriptionVector = AI_GENERATE_EMBEDDINGS(CONCAT(ProductName, ' - ', Category, ': ', Description) USE MODEL MyEmbeddingModel)
+WHERE DescriptionVector IS NULL;
+```
+
+</details>
+
+<details>
+<summary><b>3. Vector Search (VECTOR_DISTANCE, DiskANN) & Hybrid Search (RRF)</b></summary>
+
+```sql
+DECLARE @QueryVector VECTOR(1536) = AI_GENERATE_EMBEDDINGS(N'waterproof hiking boots' USE MODEL MyEmbeddingModel);
+
+-- Exact search (small/filtered)
+SELECT TOP (5) ProductID, ProductName, VECTOR_DISTANCE('cosine', @QueryVector, DescriptionVector) AS Distance
+FROM dbo.Products WHERE Category = 'Footwear' ORDER BY Distance ASC;
+
+-- Approximate search (DiskANN)
+CREATE VECTOR INDEX VEC_IX_Products_Desc ON dbo.Products (DescriptionVector) WITH (METRIC = 'cosine', TYPE = 'DISKANN');
+
+SELECT TOP (10) p.ProductID, p.ProductName, vs.distance
+FROM VECTOR_SEARCH(TABLE = dbo.Products AS p, COLUMN = DescriptionVector, SIMILAR_TO = @QueryVector, METRIC = 'cosine', TOP_N = 10) AS vs
+ORDER BY vs.distance ASC;
+
+-- Hybrid Search (Full-Text + Vector via RRF)
+WITH KeywordSearch AS (
+    SELECT TOP (20) [KEY] AS ProductID, ROW_NUMBER() OVER (ORDER BY [RANK] DESC) AS KeywordRank
+    FROM CONTAINSTABLE(dbo.Products, Description, 'waterproof AND boots')
+),
+SemanticSearch AS (
+    SELECT TOP (20) p.ProductID, ROW_NUMBER() OVER (ORDER BY vs.distance ASC) AS VectorRank
+    FROM VECTOR_SEARCH(TABLE = dbo.Products AS p, COLUMN = DescriptionVector, SIMILAR_TO = @QueryVector, METRIC = 'cosine', TOP_N = 20) AS vs
+)
+SELECT TOP (10) COALESCE(k.ProductID, s.ProductID) AS ProductID,
+    COALESCE(1.0 / (60 + k.KeywordRank), 0.0) + COALESCE(1.0 / (60 + s.VectorRank), 0.0) AS RRF_Score
+FROM KeywordSearch AS k FULL OUTER JOIN SemanticSearch AS s ON k.ProductID = s.ProductID
+ORDER BY RRF_Score DESC;
+```
+
+</details>
+
+<details>
+<summary><b>4. In-Database RAG (AI_GENERATE_CHUNKS & Outbound REST)</b></summary>
+
+```sql
+INSERT INTO dbo.DocumentChunks (DocID, ChunkIndex, ChunkText, ChunkVector)
+SELECT d.DocID, c.chunk_order, c.chunk, AI_GENERATE_EMBEDDINGS(c.chunk USE MODEL MyEmbeddingModel)
+FROM dbo.Documents AS d
+CROSS APPLY AI_GENERATE_CHUNKS(SOURCE = d.FullText, CHUNK_TYPE = FIXED, CHUNK_SIZE = 1000, OVERLAP = 15) AS c;
+
+-- Grounded prompt + sp_invoke_external_rest_endpoint
+DECLARE @RetVal INT, @Response NVARCHAR(MAX);
+EXEC @RetVal = sp_invoke_external_rest_endpoint
+    @url = N'https://azure.com', @method = 'POST', @credential = [https://azure.com],
+    @payload = @Payload, @retry_count = 2, @timeout = 60, @response = @Response OUTPUT;
+IF @RetVal = 0 SELECT JSON_VALUE(@Response, '$.result.choices.message.content') AS AssistantAnswer;
+```
+
+</details>
+
+<details>
+<summary><b>5. Data API Builder (DAB) CLI</b></summary>
+
+```bash
+dab init --database-type mssql --connection-string "@env('SQL_CONN_STRING')" --host-mode Production
+dab add Product --source dbo.Products --permissions "anonymous:read" "Manager:create,read,update"
+dab add ActiveCatalog --source dbo.vw_ActiveProducts --source.type view --source.key-fields "ProductID" --permissions "anonymous:read"
+dab start
+```
+
+</details>

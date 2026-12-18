@@ -87,3 +87,100 @@ flowchart TD
 ```
 
 **Catch:** Partitioning is often misunderstood — it is mainly a **data lifecycle tool** (making monthly purges instant via metadata-only **`SWITCH PARTITION`**), not a magic speedup for every query. If your `WHERE` clause does not filter on the partition key, SQL still scans all partitions; similarly, avoid **Columnstore** on tiny tables with heavy single-row updates, which fragment compression into slow delta stores.
+
+---
+
+## Appendix: Security & Performance Syntax (Ordered 1–3)
+
+<details>
+<summary><b>1. Roles, Entra ID, Least Privilege, DDM & RLS</b></summary>
+
+```sql
+-- 1. Create Entra ID users/identities and custom roles
+CREATE USER [alice@company.com] FROM EXTERNAL PROVIDER;
+CREATE USER [sg-data-analysts] FROM EXTERNAL PROVIDER;
+CREATE USER [my-web-app-msi] FROM EXTERNAL PROVIDER;
+
+ALTER ROLE db_datareader ADD MEMBER [sg-data-analysts];
+
+CREATE ROLE FinanceRole;
+ALTER ROLE FinanceRole ADD MEMBER [alice@company.com];
+
+CREATE ROLE WebAppRole;
+ALTER ROLE WebAppRole ADD MEMBER [my-web-app-msi];
+
+-- Least privilege: EXECUTE proc, DENY raw tables
+GRANT EXECUTE ON dbo.usp_PlaceOrder TO WebAppRole;
+DENY SELECT, INSERT, UPDATE, DELETE ON dbo.Orders TO WebAppRole;
+
+-- 2. Dynamic Data Masking (DDM)
+ALTER TABLE dbo.Customers ALTER COLUMN Email ADD MASKED WITH (FUNCTION = 'email()');
+GRANT UNMASK TO FinanceRole;
+
+-- 3. Row-Level Security (RLS)
+CREATE FUNCTION dbo.fn_TenantFilter(@TenantID INT)
+RETURNS TABLE WITH SCHEMABINDING AS
+RETURN SELECT 1 AS fn_Result WHERE @TenantID = CAST(SESSION_CONTEXT(N'TenantID') AS INT);
+GO
+
+CREATE SECURITY POLICY dbo.TenantSecurityPolicy
+ADD FILTER PREDICATE dbo.fn_TenantFilter(TenantID) ON dbo.Orders WITH (STATE = ON);
+GO
+
+EXEC sp_set_session_context @key = N'TenantID', @value = 42;
+SELECT * FROM dbo.Orders;
+```
+
+</details>
+
+<details>
+<summary><b>2. Diagnostics (DMVs, Query Store), Parameter Sniffing & Deadlocks</b></summary>
+
+```sql
+-- Live blocking radar (DMVs)
+SELECT session_id, blocking_session_id, status, wait_type, wait_time, DB_NAME(database_id) AS DatabaseName
+FROM sys.dm_exec_requests WHERE session_id > 50;
+
+-- Force a proven plan in Query Store
+EXEC sp_query_store_force_plan @query_id = 42, @plan_id = 108;
+
+-- Fix CONVERT_IMPLICIT (match VARCHAR column with non-N literal)
+SELECT CustomerID, FullName FROM dbo.Customers WHERE CustomerCode = 'CUST100';
+
+-- Parameter Sniffing hints
+SELECT OrderID, TotalAmount FROM dbo.Orders WHERE CustomerID = @CustomerID OPTION (RECOMPILE);
+SELECT OrderID, TotalAmount FROM dbo.Orders WHERE CustomerID = @CustomerID OPTION (OPTIMIZE FOR UNKNOWN);
+
+-- Deadlock prevention: always lock tables in the exact same order (Orders -> Inventory)
+BEGIN TRANSACTION;
+    UPDATE dbo.Orders SET Status = 'Processing' WHERE OrderID = 101;
+    UPDATE dbo.Inventory SET Stock = Stock - 1 WHERE ProductID = 55;
+COMMIT TRANSACTION;
+```
+
+</details>
+
+<details>
+<summary><b>3. Rowstore vs. Columnstore & Table Partitioning</b></summary>
+
+```sql
+-- Rowstore covering index (OLTP)
+CREATE NONCLUSTERED INDEX IX_Orders_CustomerID ON dbo.Orders (CustomerID) INCLUDE (OrderDate, TotalAmount);
+
+-- Columnstore indexes (OLAP / HTAP)
+CREATE CLUSTERED COLUMNSTORE INDEX CCI_SalesHistory ON dbo.SalesHistory;
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_Orders_Analytics ON dbo.Orders (OrderDate, Region, TotalAmount);
+
+-- Table Partitioning & instant SWITCH PARTITION
+CREATE PARTITION FUNCTION pf_OrderDateMonthly (DATE) AS RANGE RIGHT FOR VALUES ('2026-01-01', '2026-02-01', '2026-03-01');
+CREATE PARTITION SCHEME ps_OrderDateMonthly AS PARTITION pf_OrderDateMonthly ALL TO ([PRIMARY]);
+
+CREATE TABLE dbo.OrdersPartitioned (
+    OrderID INT NOT NULL, OrderDate DATE NOT NULL, TotalAmount DECIMAL(10, 2),
+    CONSTRAINT PK_OrdersPartitioned PRIMARY KEY (OrderID, OrderDate)
+) ON ps_OrderDateMonthly(OrderDate);
+
+ALTER TABLE dbo.OrdersPartitioned SWITCH PARTITION 1 TO dbo.OrdersArchive PARTITION 1;
+```
+
+</details>

@@ -83,12 +83,13 @@ sequenceDiagram
     APP->>DATA: Read data over Private Endpoint (RBAC/ACL checked)
 ```
 
-| Identity Term | Plain-English Rule | Production Gotcha |
-| :--- | :--- | :--- |
-| **Tenant vs. Subscription** | **Tenant** = identity directory; **Subscriptions** = billing/resource boundaries | Moving a subscription to a new Tenant breaks existing RBAC assignments. |
-| **App Reg vs. Service Principal** | **App Registration** = blueprint; **Service Principal** = local identity | Always assign RBAC roles to the **Service Principal**. |
-| **Managed Identity (MI)** | Service Principal whose credentials Azure rotates automatically | **System-assigned** = 1:1 with resource; **User-assigned** = shared across apps. |
-| **PIM (Just-In-Time)** | Users are **Eligible** for admin roles, not permanently active | Forces MFA + justification + 1–4 hr expiry before Prod changes. |
+| Identity Term | What It Means in Plain English |
+| :--- | :--- |
+| **Entra ID Tenant** | Your company's master ID directory (the login system all your Azure subscriptions trust). |
+| **Subscription** | Your Azure billing boundary and folder for resources (e.g., Dev, UAT, Prod). |
+| **Managed Identity (MI)** | An automatic ID badge Azure gives to a service (like ADF or an App) so it logs in with **zero passwords**. |
+| **Service Principal** | A login badge for external tools like GitHub Actions or Azure DevOps to deploy into Azure. |
+| **PIM (Just-In-Time)** | Temporary admin access (e.g., 2 hours with MFA) instead of leaving someone as permanent `Owner`. |
 
 ---
 

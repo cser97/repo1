@@ -1,6 +1,6 @@
 # Azure SQL & DP-800 — Visual Guides
 
-Visual-first architecture notes, engine internals, security, concurrency, and SQL-native AI concepts. Copy-pasteable syntax lives in [`repo2/azure_sql/`](https://github.com/cser97/repo2/tree/main/azure_sql).
+Visual-first architecture notes, engine internals, security, concurrency, and SQL-native AI concepts. Collapsible T-SQL syntax appendices are included at the bottom of Guides 01–03.
 
 ## Visual Guides
 

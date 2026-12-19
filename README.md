@@ -2,14 +2,14 @@
 
 Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, and concise architecture references (no long theory essays; basic Python/SQL syntax lives in `repo2`).
 
-- **Visual Standard**: Powered by [`.agents/skills/shivam-svg-graphics/SKILL.md`](.agents/skills/shivam-svg-graphics/SKILL.md) (handcrafted dark-UI SVG/HTML flowcharts & animations).
+- **Visual Standard**: Powered by [`.agents/skills/mermaid-visual-learning/SKILL.md`](.agents/skills/mermaid-visual-learning/SKILL.md) (see [`mermaid_visuals_showcase.md`](mermaid_visuals_showcase.md) for all 9 supported diagram types) and [`.agents/skills/shivam-svg-graphics/SKILL.md`](.agents/skills/shivam-svg-graphics/SKILL.md).
 
 ## Domains
 
 | Folder | Focus | Status |
 | :--- | :--- | :--- |
-| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800), Azure Functions | Ready (32 visual guides) |
-| [`ai_engineering/`](ai_engineering/README.md) | RAG, hybrid search, ReAct/multi-agent, MCP, guardrails, caching, serving & evals | Ready (7 visual guides) |
+| [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800), Azure Functions | Ready |
+| [`ai_engineering/`](ai_engineering/README.md) | RAG, hybrid search, ReAct/multi-agent, MCP, guardrails, caching, serving, evals & Foundry | Ready (8 guides + inline syntax) |
 | [`apis/`](apis/README.md) | REST/FastAPI hosting, OAuth2/OIDC, cursor pagination, webhooks, 429 fallbacks, SSE | Ready (5 visual guides) |
 
 ### Azure Sub-Tracks (`azure/`)

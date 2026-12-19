@@ -1,6 +1,6 @@
 # AI Engineering Learning Index
 
-Visual-first system design guides covering ingestion, vector search, RAG architectures, agents/MCP, guardrails, LLMOps, and Azure AI Foundry. Distilled from `AI_Visual_Blueprints.md`, `AI_Visual_Mindmap.txt`, `T1–T13`, and `Projectx/agentic-ai-playbook/`. Runnable Python implementations live in `Projectx/agentic-ai-playbook/`.
+Visual-first system design guides covering ingestion, vector search, RAG architectures, agents/MCP, guardrails, LLMOps, and Azure AI Foundry. Copy-pasteable syntax drill-downs live inline inside collapsible `<details>` sections in guides `01–07`. Runnable Python implementations live in `Projectx/agentic-ai-playbook/`.
 
 ## Learning Path
 

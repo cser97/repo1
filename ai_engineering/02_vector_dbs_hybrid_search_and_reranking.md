@@ -98,3 +98,155 @@ Example for **1,000,000 vectors × 1,536 dims**:
 - **HNSW tuning knobs**: Raise `efConstruction` for higher index recall (slower build); raise `efSearch` at query time for recall-vs-latency tuning.
 
 </details>
+
+<details>
+<summary><strong>Inline Code & Syntax: Embeddings, Cosine, FAISS & Chroma (from repo2/ai/02)</strong></summary>
+
+Follow the retrieval sequence: embed each chunk and store its vector, embed the user's query with the same model, then compare the query vector with the stored chunk vectors. For larger collections, use an index such as FAISS or Chroma instead of comparing every vector. The input chunks come from [01 — Ingestion & Chunking](01_ingestion_and_chunking.md); hybrid ranking follows in [03 — Hybrid Search](03_hybrid_search.md).
+
+#### 1. Embed Documents and Query (`T3`)
+
+Use the same embedding model for indexed chunks and incoming queries so their vectors share a compatible space. Keep each vector associated with its source chunk ID and metadata.
+
+```python
+import numpy as np
+from google import genai
+
+client = genai.Client()
+model = "text-embedding-004"
+chunk_texts = [
+    "Returns are accepted within 14 days.",
+    "Orders ship within three business days.",
+]
+chunk_ids = ["c1", "c2"]
+query = "What is the return window?"
+
+doc_response = client.models.embed_content(model=model, contents=chunk_texts)
+doc_vectors = np.asarray(
+    [item.values for item in doc_response.embeddings],
+    dtype=np.float32,
+)
+
+query_response = client.models.embed_content(model=model, contents=[query])
+query_vector = np.asarray(query_response.embeddings[0].values, dtype=np.float32)
+```
+
+#### 2. Compare the Query with Chunk Vectors (`T3`)
+
+Cosine similarity ranks stored chunk vectors against the embedded user query. This direct scan is useful for small collections and as a baseline before adding an index.
+
+```python
+def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
+    denom = np.linalg.norm(a) * np.linalg.norm(b)
+    return float(np.dot(a, b) / denom) if denom > 0 else 0.0
+
+scores = np.asarray(
+    [cosine_similarity(query_vector, vector) for vector in doc_vectors]
+)
+top_ids = np.argsort(scores)[::-1][:5]
+top_chunks = [(chunk_ids[i], float(scores[i])) for i in top_ids]
+```
+
+#### 3. FAISS Vector Index (`T4`)
+
+For larger collections, FAISS searches an approximate HNSW index instead of scanning all vectors. This example normalizes the document and query vectors; with normalized vectors, L2 distance and cosine similarity produce the same nearest-neighbor ordering. FAISS returns L2 distances, so smaller scores are better.
+
+```python
+import faiss
+
+index_vectors = doc_vectors.copy()
+faiss.normalize_L2(index_vectors)
+query_for_index = query_vector.reshape(1, -1).copy()
+faiss.normalize_L2(query_for_index)
+
+index = faiss.IndexHNSWFlat(index_vectors.shape[1], 32)
+index.add(index_vectors)
+distances, ids = index.search(query_for_index, k=5)
+```
+
+#### 4. Chroma Managed Embeddings and Search (`T4`)
+
+This alternative uses Chroma's configured default embedding function to embed both stored documents and query text. If you configure a different embedding function, use it for both sides; do not mix these vectors with the Gemini vectors above.
+
+```python
+import chromadb
+
+chroma = chromadb.PersistentClient(path="./chroma_db")
+col = chroma.get_or_create_collection(
+    "docs",
+    metadata={"hnsw:space": "cosine"},
+)
+col.add(
+    ids=["c1"],
+    documents=["Return within 14 days."],
+    metadatas=[{"dept": "support"}],
+)
+hits = col.query(
+    query_texts=["return window"],
+    n_results=3,
+    where={"dept": "support"},
+)
+```
+
+</details>
+
+<details>
+<summary><strong>Inline Code & Syntax: BM25 & Reciprocal Rank Fusion (from repo2/ai/03)</strong></summary>
+
+Search the chunks and vector index created in [01 — Ingestion & Chunking](01_ingestion_and_chunking.md) and [02 — Embeddings & Vector Indexes](02_embeddings_and_vector_indexes.md). Dense search finds semantic matches; BM25 favors exact terms such as product codes and IDs. Reciprocal Rank Fusion combines both ranked result sets without comparing their incompatible raw scores.
+
+#### BM25 + Dense Search + Reciprocal Rank Fusion (RRF)
+
+`bm25_search` computes inverse document frequency and length-normalized term-frequency scores. `rrf_merge` combines the BM25 and dense result rankings, rewarding chunks that appear near the top of either list.
+
+```python
+import math
+import re
+from typing import Dict, List
+
+def tokenize(text: str) -> List[str]:
+    return re.findall(r"\b[a-z0-9]+\b", text.lower())
+
+def bm25_search(query: str, chunks: List[Dict], k1: float = 1.5, b: float = 0.75):
+    docs = [tokenize(c["text"]) for c in chunks]
+    avg_len = sum(len(d) for d in docs) / max(len(docs), 1)
+    df = {}
+    for d in docs:
+        for t in set(d):
+            df[t] = df.get(t, 0) + 1
+    scores = [0.0] * len(chunks)
+    for term in tokenize(query):
+        if term not in df:
+            continue
+        idf = math.log(1.0 + (len(docs) - df[term] + 0.5) / (df[term] + 0.5))
+        for i, d in enumerate(docs):
+            tf = d.count(term)
+            if tf:
+                denom = tf + k1 * (1.0 - b + b * (len(d) / avg_len))
+                scores[i] += idf * (tf * (k1 + 1.0) / denom)
+    return sorted(
+        [{**c, "bm25_score": round(scores[i], 4)} for i, c in enumerate(chunks)],
+        key=lambda x: x["bm25_score"],
+        reverse=True,
+    )
+
+def rrf_merge(
+    bm25_hits: List[Dict],
+    dense_hits: List[Dict],
+    k: int = 60,
+    top_k: int = 5,
+):
+    scores, lookup = {}, {}
+    for rank, h in enumerate(bm25_hits, start=1):
+        cid = h["chunk_id"]
+        scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+        lookup[cid] = h
+    for rank, h in enumerate(dense_hits, start=1):
+        cid = h["chunk_id"]
+        scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+        lookup[cid] = lookup.get(cid, h)
+    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
+    return [{**lookup[cid], "rrf_score": round(s, 5)} for cid, s in ranked]
+```
+
+</details>

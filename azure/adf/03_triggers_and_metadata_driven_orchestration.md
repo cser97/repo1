@@ -50,3 +50,36 @@ flowchart TD
 ```
 
 **Catch:** Updating the watermark **strictly after** the Copy succeeds gives you safe automatic retries — if a network blip kills step 3, the next run re-pulls the exact same slice. The classic production blind spot is **hard deletes and late-arriving records**: a watermark column only catches new or updated rows, so you still need soft-delete flags, Change Tracking/CDC, or a periodic reconciliation pass to catch deleted rows.
+
+---
+
+## 4. REST API Pagination & Web vs WebHook Activity
+
+External APIs split large JSON payloads across pages and sometimes run async jobs that take minutes to finish. ADF handles both natively without writing Python loops — as long as you pick the right pagination rule and callback activity.
+
+```mermaid
+flowchart TD
+    API[/"External REST API"/] --> PAG{{"Paginated Extract?"}}
+    PAG -->|"Yes (Copy REST source)"| RUL["Pagination Rules<br/>(AbsoluteUrl / RFC5988 / nextLink / EndCondition)"]
+    PAG -->|"Async long job (>1 min)"| WH["WebHook Activity<br/>(Passes callBackUri; waits for POST)"]
+    PAG -->|"Quick REST call (<1 min)"| WEB["Web Activity<br/>(OAuth token / trigger / alert)"]
+```
+
+**Why this matters in production:** Use **Web Activity** for short calls (`<1 min`, e.g., fetching an OAuth token or posting a Teams alert), and **WebHook Activity** when a remote job runs asynchronously so ADF pauses without burning activity timeouts waiting. For **Copy Activity** REST pagination, `AbsoluteUrl` + `$.nextLink` handles 90% of enterprise APIs, while `EndCondition` stops the loop cleanly when `null` or empty.
+
+---
+
+<details>
+<summary><strong>Reference: Inspection, Control-Flow & Databricks Handshake Activities</strong></summary>
+
+#### Lookup vs Get Metadata vs Validation
+- **`Lookup`**: Reads SQL rows / JSON config (`max 5,000 rows or 4 MB`; toggle `FirstRowOnly` for single watermark).
+- **`Get Metadata`**: Inspects files/folders without reading content (`childItems`, `lastModified`, `exists`, `itemName`, `size`).
+- **`Validation`**: Polls until a file/table arrives (timeout + sleep interval) before Copy starts.
+
+#### Key Control-Flow Rules
+- **`ForEach`**: `batchCount` max **`50`** parallel threads; **no direct nested `ForEach`** — call a child pipeline via **`Execute Pipeline`**.
+- **Branching & helpers**: `If Condition`, `Switch`, `Filter` (pre-filter `childItems`), `Until` (loop until expression true), `Append Variable` (collect arrays — watch race conditions in parallel loops!).
+- **Databricks Notebook handshake**: Pass params via `baseParameters` → return telemetry JSON back to ADF via `dbutils.notebook.exit(json_str)` → read with `@activity('NB').output.runOutput`.
+
+</details>

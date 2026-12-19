@@ -56,3 +56,23 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of the **API Gateway** as your building's lobby reception desk — badges, visitor caps, and routing happen *before* anyone walks up to an office. The practical catch with versioning is **zombie versions**: never spin up `/v2` without setting a clear deprecation date for `/v1`, otherwise you'll quietly end up maintaining both branches (and patching bugs twice) for years. *(And adding a new optional field is non-breaking — save `/v2` strictly for removing, renaming, or changing field types.)*
+
+---
+
+<details>
+<summary><strong>Reference: FastAPI Production Runtime Patterns & Health Probes</strong></summary>
+
+#### Request Parameter Routing
+- **Path**: `/items/{item_id}` (resource identity) · **Query**: `?status=failed&limit=10` (filter/sort/paging) · **Body**: JSON validated by Pydantic (`POST`/`PUT`) · **Headers**: `Authorization: Bearer <token>`, `Content-Type`.
+- Always set **`response_model`** on routes to strip internal/secret fields before returning JSON.
+
+#### Essential FastAPI Production Checklist
+- **`async def` vs plain `def`**: Blocking SDK calls or `time.sleep()` inside `async def` freezes the entire event loop. Use plain `def` for sync/CPU work so FastAPI runs it in the **AnyIO threadpool** (~40 workers).
+- **`@asynccontextmanager lifespan`**: Load heavy ML models / DB pools **once at startup** onto `app.state`, and close cleanly on shutdown.
+- **`Depends()` + `secrets.compare_digest`**: Inject reusable auth/DB sessions (easy to mock in tests); compare tokens in constant time to block timing attacks.
+- **`UploadFile` (`SpooledTemporaryFile`)**: Spills large uploads (`>1 MB`) to disk instead of blowing container RAM (OOM).
+- **`asyncio.Semaphore(limit)`**: Bounds concurrent GPU/LLM calls to apply backpressure during spikes.
+- **Dual Health Probes**: `/health` (**Liveness** — restart dead process) vs `/ready` (**Readiness** — hold traffic until models/DB finish warming).
+- **HTTP Verbs**: `GET` (read), `POST` (create/action), `PUT` (full replace), `PATCH` (partial update), `DELETE` (remove).
+
+</details>

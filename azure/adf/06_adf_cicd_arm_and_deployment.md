@@ -49,3 +49,5 @@ flowchart TD
 ```
 
 **Why this matters in production:** Microsoft's **`PrePostDeploymentScript.ps1`** helper pauses triggers before deployment, swaps in the new definitions, clears out orphaned resources deleted from Git, and turns triggers back on afterward. The subtle trap is **unwanted auto-starts**: if you deploy to a DR or QA factory where triggers are supposed to stay *paused*, pass explicit flags/lists so the post-deployment script doesn't accidentally fire every Prod trigger against a non-Prod environment.
+
+*(Tip: In classic UI-publish mode, ADF commits raw JSON to the **collaboration branch** `main` and compiles ARM templates to `adf_publish`; prefer the modern `npm run build` / `@microsoft/azure-data-factory-utils` flow above so CI builds directly from `main`.)*

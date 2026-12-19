@@ -13,3 +13,5 @@
 | 03 | [03_pagination_webhooks_and_idempotency.md](./03_pagination_webhooks_and_idempotency.md) | Cursor vs offset pagination, HMAC webhooks, idempotency keys |
 | 04 | [04_rate_limits_retries_and_429_fallbacks.md](./04_rate_limits_retries_and_429_fallbacks.md) | Token bucket, exponential backoff + jitter, circuit breakers & LLM fallbacks |
 | 05 | [05_streaming_sse_websockets_for_ai.md](./05_streaming_sse_websockets_for_ai.md) | Polling vs SSE vs WebSockets, FastAPI token streaming, proxy buffering gotchas |
+
+> Raw backup notes (`T1–T2.txt`, `apiflow.txt`, `Conversational_Guide.txt`), cheatsheet, `QnA.txt`, and FastAPI references live locally in `_archive/` (git-ignored) for AI lookup only.

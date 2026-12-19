@@ -74,3 +74,16 @@ gitGraph
 ```
 
 **Why this matters in production:** When a bad release hits Prod at 2:00 AM, **1 PR = 1 commit** lets you run a single clean `git revert` instead of untangling a web of WIP commits. The one exception is merging long-lived release branches or forks where you genuinely need individual commit history preserved.
+
+---
+
+<details>
+<summary><strong>Reference: Essential Git Operations & Review Guards</strong></summary>
+
+- **`git revert` vs `git reset`**: Always use **`revert`** on shared `main` (adds an undo commit; safe history). Reserve **`reset`** for unpushed local feature branches only.
+- **Merge modes**: **Squash** (1 clean commit per PR — default), **Fast-Forward** (linear, no merge commit), **Semi-Linear** (rebase then merge commit).
+- **`git rebase` vs `git merge`**: Rebase replays your feature commits cleanly on top of latest `main` — never rebase shared branches.
+- **`git cherry-pick`**: Copy one specific hotfix commit from `main` onto a release branch without dragging unfinished work.
+- **Path-scoped reviewers**: Require data-lead review automatically on sensitive paths (`/sql/**`, `/adf/**`, `azure-pipelines.yml`).
+
+</details>

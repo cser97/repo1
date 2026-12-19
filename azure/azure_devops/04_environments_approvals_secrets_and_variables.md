@@ -59,3 +59,15 @@ flowchart LR
 ```
 
 **Catch:** Writing a custom `condition:` **replaces** the default `succeeded()` check — if you forget to wrap your branch rule inside `and(succeeded(), ...)`, Azure DevOps will happily run your Production stage even when the Dev stage just **failed**! Always include `succeeded()` explicitly unless you are writing a cleanup step.
+
+---
+
+<details>
+<summary><strong>Reference: Extra Environment Checks & DevSecOps Gates</strong></summary>
+
+- **Exclusive Lock**: Prevents two simultaneous runs from overwriting `prod` ADF/SQL at the same time (queues or cancels older run).
+- **Business Hours / Maintenance Windows**: Restricts Prod deployments to approved change windows.
+- **Invoke REST API / Service Health Gate**: Checks external change-ticket status or monitoring health before unlocking deploy.
+- **Secret & Code Scanning**: Wire **`gitleaks`** / **Defender for DevOps** + SAST/lint checks into CI Build Validation so leaked tokens or vulnerable packages fail the PR before merge.
+
+</details>

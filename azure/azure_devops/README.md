@@ -17,3 +17,5 @@ validate and deploy data-platform changes.
 You do not need to know everything at once. Focus on Repos and Pipelines for
 your first hands-on example, then use Boards, Test Plans, or Artifacts only
 when they are relevant to your team.
+
+> Raw backup notes (`T1–T2.txt`, `advflow.txt`, `UI_VISUAL_GUIDE.md` + 5 UI screenshots, `adf_cicd_examples/`), `DEVOPS_CHEATSHEET.txt`, `QnA.txt`, and visual blueprint sources live locally in `_archive/` (git-ignored) for AI lookup only.

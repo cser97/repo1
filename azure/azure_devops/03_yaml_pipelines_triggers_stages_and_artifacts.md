@@ -60,3 +60,15 @@ flowchart LR
 ```
 
 **Catch:** A plain `job:` **silently bypasses** every approval gate and branch check configured on your Environment. Remember one small behavior difference when switching: `deployment:` jobs **skip checking out the Git repo by default** (and auto-download artifacts into `$(Pipeline.Workspace)`), so add `checkout: self` only if your deploy step also needs helper scripts from Git.
+
+---
+
+<details>
+<summary><strong>Reference: Output Variables, Dependencies, Matrix & Scale-Out Agents</strong></summary>
+
+- **Execution order (`dependsOn`)**: Stages/jobs run in parallel unless you chain them explicitly with `dependsOn:`.
+- **Cross-job / cross-stage outputs**: Emit `##vso[task.setvariable variable=out;isOutput=true]value`, then read via `dependencies.<Job>.outputs['<Step>.out']` (or `stageDependencies.` across stages).
+- **Concurrency & speed**: `batch: true` coalesces rapid commits into one run; `strategy: matrix:` runs jobs across versions/targets in parallel; `Cache@2` speeds up `npm`/`pip` installs.
+- **Elastic private agents**: Run **VMSS (Virtual Machine Scale Set)** agent pools inside your Azure VNet so self-hosted agents auto-scale up for deploys and down to `0` when idle.
+
+</details>

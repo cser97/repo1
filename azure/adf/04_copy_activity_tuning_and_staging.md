@@ -50,3 +50,24 @@ flowchart TD
 ```
 
 **Catch:** **Binary Copy** is fastest and cheapest because ADF moves raw bytes untouched — but it cannot convert formats, compress/decompress, or drop bad rows. Conversely, turning on **`Skip incompatible rows`** prevents late-night pages, *yet creates a silent data-loss risk* if nobody monitors the skipped-rows log folder: a subtle upstream schema change could quietly quarantine 40% of your table while the pipeline reports green.
+
+---
+
+<details>
+<summary><strong>Reference: Copy Behaviors, Dynamic Mapping, Audit Columns & Data Flows</strong></summary>
+
+#### Copy Behavior Modes (File-to-File)
+- **`PreserveHierarchy`** (default): Mirrors source folder tree identically in sink.
+- **`FlattenHierarchy`**: Drops all files into one flat folder (watch name collisions — auto-generates GUIDs if duplicated).
+- **`MergeFiles`**: Combines multiple matching files into one single sink file.
+
+#### Common Production Copy Recipes
+- **Wildcard + Decompress**: Use wildcard file paths (`*.zip`) + `ZipDeflate` compression to unzip on the fly straight into ADLS without staging VMs.
+- **Dynamic Column Mapping (`TabularTranslator`)**: Pass a JSON mapping object from Lookup/control table into Copy's `Mapping` tab for **schema drift** across hundreds of tables.
+- **Audit / Additional Columns**: Inject `pipeline_run_id`, `ingest_ts` (`@utcnow()`), and `source_file` (`$$FILEPATH`) during Copy.
+- **Cleanup**: Follow staging/archive moves with **`Delete Activity`** (and verify checksums or `Get Metadata` before deleting source).
+
+#### Mapping Data Flows vs Databricks / Spark Notebooks
+- **Mapping Data Flows** (and Power Query Wrangling): Low-code visual transforms running on managed Spark clusters — easy to click, but pricier cold-starts and painful Git JSON diffs. Enterprise teams usually reserve **ADF for orchestration/Copy** and run heavy transforms in **Databricks or Fabric Notebooks**.
+
+</details>

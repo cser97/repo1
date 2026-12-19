@@ -1,75 +1,75 @@
 # Mermaid Visuals Showcase
 
-A single, beginner-friendly reference demonstrating **18 Mermaid diagram types** (`9` core types from our learning skill + `9` widely supported extras from `mermaid-js/mermaid`). Use this as a visual pattern picker when creating new study notes.
+A single, beginner-friendly reference demonstrating **18 Mermaid diagram types** using simple everyday examples. Use this as a visual pattern picker whenever you want to choose the clearest shape for a new note.
 
 ---
 
-## 1. Flowchart (`flowchart LR` / `TD`) — Pipelines & Decisions
+## 1. Flowchart (`flowchart LR` / `TD`) — Steps & Decisions
 
-**Best for:** data pipelines, decision trees, and system workflows using meaningful shapes (pill, parallelogram, double box, diamond, cylinder).
+**Best for:** step-by-step processes, decision trees, and workflows with distinct shapes (pill, parallelogram, double box, diamond, cylinder).
 
 ```mermaid
 flowchart LR
-    T(["Daily Trigger"]) --> F[/"orders.csv"/]
-    F --> P[["Copy Pipeline"]]
-    P --> G{"Valid schema?"}
-    G -->|"Yes"| DB[("Delta Lake")]
-    G -->|"No"| DLQ[("Quarantine")]
+    T(["Feeling Hungry"]) --> F[/"Check Fridge"/]
+    F --> P[["Make a Decision"]]
+    P --> G{"Groceries ready?"}
+    G -->|"Yes"| COOK[("Cook Dinner")]
+    G -->|"No"| ORD[("Order Takeout")]
 ```
 
-Follow left to right: the trigger feeds a CSV file into the pipeline, which branches at the diamond depending on schema validation. Invalid rows go to Quarantine instead of corrupting the live table.
+Follow left to right: the diamond splits the path cleanly based on one yes/no check.
 
 ---
 
-## 2. Sequence Diagram (`sequenceDiagram`) — Calls Over Time
+## 2. Sequence Diagram (`sequenceDiagram`) — Back-and-Forth Over Time
 
-**Best for:** API calls, OAuth 2.0 / OIDC login flows, webhooks, and token streaming over time.
+**Best for:** conversations, handoffs, and requests flowing between people or systems over time.
 
 ```mermaid
 sequenceDiagram
-    participant App as FastAPI App
-    participant IdP as Entra ID
-    participant DB as Azure SQL
-    App->>IdP: Request token (Managed Identity)
-    IdP-->>App: Short-lived JWT
-    App->>DB: Query with Bearer JWT
-    DB-->>App: 200 OK (rows)
+    participant You
+    participant Barista
+    participant Machine as Espresso Machine
+    You->>Barista: Order iced latte
+    Barista->>Machine: Pull espresso shot
+    Machine-->>Barista: Hot espresso ready
+    Barista-->>You: Hand over iced latte
 ```
 
-Read top to bottom: each arrow shows who speaks first and what comes back, keeping secrets out of the app by swapping identity for a short-lived token.
+Read top to bottom: each arrow shows who acts first and what comes back.
 
 ---
 
-## 3. Git Graph (`gitGraph`) — Branches & Pull Requests
+## 3. Git Graph (`gitGraph`) — Parallel Drafts & Merges
 
-**Best for:** trunk-based development, feature branches, PR merges, and release tags.
+**Best for:** timelines where a side draft branches off a main track and merges back in.
 
 ```mermaid
 gitGraph
-    commit id: "base"
-    branch feature/add-rag
-    checkout feature/add-rag
-    commit id: "chunking"
-    commit id: "hybrid-rrf"
+    commit id: "Outline"
+    branch draft/chapter-2
+    checkout draft/chapter-2
+    commit id: "Rough draft"
+    commit id: "Edit"
     checkout main
-    merge feature/add-rag id: "PR #14" tag: "v1.0"
+    merge draft/chapter-2 id: "Publish" tag: "v1.0"
 ```
 
-Work happens on a short-lived branch off `main`, then lands back on `main` via a single PR merge tagged for release.
+Work happens on a separate branch and rejoins `main` once ready, tagged with a milestone.
 
 ---
 
-## 4. Entity-Relationship Diagram (`erDiagram`) — Database Tables
+## 4. Entity-Relationship Diagram (`erDiagram`) — Connected Tables
 
-**Best for:** OLTP schemas, Kimball star schemas, and foreign-key relationships.
+**Best for:** showing how things relate (`one-to-many`) and what details each one stores.
 
 ```mermaid
 erDiagram
     CUSTOMER ||--o{ ORDER : places
-    ORDER ||--|{ ORDER_ITEM : contains
+    ORDER ||--|{ ORDER_ITEM : includes
     CUSTOMER {
         int customer_id PK
-        string email
+        string name
     }
     ORDER {
         int order_id PK
@@ -79,280 +79,284 @@ erDiagram
     ORDER_ITEM {
         int item_id PK
         int order_id FK
-        int qty
+        int quantity
     }
 ```
 
-One customer places zero or many orders (`||--o{`), while every order holds one or more line items (`||--|{`) linked by `PK`/`FK` keys.
+One customer places zero or many orders (`||--o{`), and every order includes one or more items (`||--|{`).
 
 ---
 
-## 5. Block Diagram (`block-beta`) — Layered Architecture
+## 5. Block Diagram (`block-beta`) — Layered Stacks
 
-**Best for:** Medallion lakehouses (Bronze → Silver → Gold) and stacked platform layers.
+**Best for:** grouping items side-by-side on top of a shared base layer.
 
 ```mermaid
 block-beta
     columns 3
-    b["Bronze (Raw)"] s["Silver (Clean)"] g["Gold (KPIs)"]
+    a["Kitchen"] b["Living Room"] c["Bedroom"]
     space:3
-    store["OneLake / ADLS Gen2 (Delta Parquet)"]:3
+    base["House Foundation & Utilities"]:3
 ```
 
-Three horizontal transformation layers sit directly on top of one shared cloud storage foundation spanning all three columns.
+Three rooms sit neatly across the top above one shared foundation spanning all three columns.
 
 ---
 
-## 6. State Diagram (`stateDiagram-v2`) — Lifecycles
+## 6. State Diagram (`stateDiagram-v2`) — Status Lifecycles
 
-**Best for:** job run states, circuit breakers, deployment approvals, and retry loops.
+**Best for:** tracking every valid status an item can move through and what triggers each change.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Queued
-    Queued --> Running : Worker picks up
-    Running --> Succeeded : Exit 0
-    Running --> Failed : Error / Timeout
-    Failed --> Queued : Retry (max 3)
-    Succeeded --> [*]
+    [*] --> Ordered
+    Ordered --> Preparing : Kitchen starts
+    Preparing --> Delivered : Driver drops off
+    Preparing --> Cancelled : Out of stock
+    Delivered --> [*]
+    Cancelled --> [*]
 ```
 
-Shows every valid status a pipeline run can enter and the exact transition rule that moves it forward or triggers a retry.
+Shows the exact allowed path from start (`[*]`) to finish with clear transition labels.
 
 ---
 
 ## 7. Mindmap (`mindmap`) — Topic Overview
 
-**Best for:** bird's-eye roadmaps when starting a new subject before zooming into individual diagrams.
+**Best for:** brainstorming or mapping broad categories before zooming into details.
 
 ```mermaid
 mindmap
-  root((Data Platform))
-    Ingest
-      ADF
-      Eventstreams
-    Store
-      OneLake
-      Delta Lake
-    Serve
-      Direct Lake
-      FastAPI
+  root((Weekend Trip))
+    Packing
+      Clothes
+      Charger
+    Booking
+      Hotel
+      Train tickets
+    Food
+      Breakfast spot
+      Snacks
 ```
 
-Use mindmaps sparingly for high-level taxonomy only — switch to `flowchart` whenever order, data flow, or decisions matter.
+Great for a quick bird's-eye view — switch to `flowchart` whenever order or decisions matter.
 
 ---
 
 ## 8. Timeline (`timeline`) — Ordered Phases
 
-**Best for:** implementation roadmaps, migration stages, and request-lifecycle milestones.
+**Best for:** simple chronological milestones without lots of connecting arrows.
 
 ```mermaid
 timeline
-    title RAG Delivery Milestones
-    Week 1 : Ingest & chunk docs : PII masking
-    Week 2 : Hybrid search (BM25 + Dense) : RRF + Rerank
-    Week 3 : Grounded prompt & citations : Ragas CI gate
-    Week 4 : FastAPI SSE deploy : Monitoring
+    title Planning a Birthday Dinner
+    2 Weeks Before : Pick date & guest list : Book restaurant
+    1 Week Before : Send invites : Confirm allergies
+    1 Day Before : Order cake : Buy flowers
+    Event Day : Decorate table : Celebrate
 ```
 
-Groups work into chronological stages so learners see *what gets built first* without cramming arrows onto a busy chart.
+Groups tasks by stage so you immediately see what happens first, next, and last.
 
 ---
 
-## 9. Quadrant Chart (`quadrantChart`) — Trade-Offs
+## 9. Quadrant Chart (`quadrantChart`) — 2×2 Trade-Offs
 
-**Best for:** comparing options across two axes (e.g., speed vs accuracy, cost vs effort).
+**Best for:** comparing options across two scales (like effort vs. enjoyment, or cost vs. speed).
 
 ```mermaid
 quadrantChart
-    title Retrieval Approach Trade-Offs
-    x-axis Low Precision --> High Precision
-    y-axis Slow Latency --> Fast Latency
-    quadrant-1 Best Balance
-    quadrant-2 Fast but Noisy
-    quadrant-3 Avoid
-    quadrant-4 Accurate but Slow
-    "BM25 Only": [0.45, 0.85]
-    "Dense Only": [0.60, 0.80]
-    "Hybrid + Rerank": [0.85, 0.65]
-    "Brute-Force LLM": [0.90, 0.15]
+    title Weeknight Dinner Options
+    x-axis Low Effort --> High Effort
+    y-axis Low Cost --> High Cost
+    quadrant-1 Special Treat
+    quadrant-2 Quick Splurge
+    quadrant-3 Easy & Cheap
+    quadrant-4 Time-Consuming
+    "Scrambled Eggs": [0.20, 0.20]
+    "Homemade Pasta": [0.55, 0.30]
+    "Delivery Pizza": [0.15, 0.70]
+    "3-Course Roast": [0.85, 0.80]
 ```
 
-Plots four options on Precision vs. Latency so you can spot why `Hybrid + Rerank` lands in the top-right **Best Balance** quadrant.
+Plots four choices by Effort vs. Cost so the easiest budget-friendly pick stands out instantly.
 
 ---
 
-## 10. Class Diagram (`classDiagram`) — OOP & Pydantic Models
+## 10. Class Diagram (`classDiagram`) — Blueprints & Actions
 
-**Best for:** Python classes, Pydantic schemas, inheritance, and service interfaces.
+**Best for:** defining a thing's properties, actions, and how objects hold other objects.
 
 ```mermaid
 classDiagram
-    class DocumentChunk {
-        +str chunk_id
-        +str text
-        +list~float~ embedding
-        +mask_pii() str
+    class Library {
+        +str name
+        +add_book(book)
+        +find_book(title) Book
     }
-    class VectorStore {
-        +add(chunks)
-        +search(query, k) list
+    class Book {
+        +str title
+        +str author
+        +bool checked_out
+        +borrow()
     }
-    VectorStore "1" --> "*" DocumentChunk : stores
+    Library "1" --> "*" Book : holds
 ```
 
-Shows each class's attributes and methods plus multiplicity (`1` store holds `*` chunks), handy for documenting FastAPI or RAG codebases.
+Shows what each object knows (attributes), what it can do (methods), and how many relate (`1` library holds `*` books).
 
 ---
 
-## 11. Gantt Chart (`gantt`) — Schedules & SLAs
+## 11. Gantt Chart (`gantt`) — Schedules & Dependencies
 
-**Best for:** nightly batch windows, pipeline dependency timing, and migration schedules.
+**Best for:** tracking task durations and showing which steps wait for earlier ones.
 
 ```mermaid
 gantt
-    title Nightly Lakehouse SLA Window
+    title Morning Routine
     dateFormat HH:mm
     axisFormat %H:%M
-    section Ingest
-    ADF Copy (Raw -> Bronze)  :a1, 01:00, 30m
-    section Transform
-    Spark Silver Cleanse      :a2, after a1, 45m
-    Gold KPI Aggregation      :a3, after a2, 20m
-    section Serve
-    Direct Lake Refresh       :a4, after a3, 10m
+    section Start
+    Wake up & stretch    :t1, 07:00, 15m
+    section Prep
+    Shower & dress       :t2, after t1, 20m
+    Make breakfast       :t3, after t2, 15m
+    section Go
+    Commute to work      :t4, after t3, 30m
 ```
 
-Maps start times and durations along a clock so you spot critical-path bottlenecks immediately (`after a1`).
+Displays exact time blocks along a clock where `after t1` chains dependent steps automatically.
 
 ---
 
-## 12. Pie Chart (`pie`) — Proportions
+## 12. Pie Chart (`pie`) — Simple Proportions
 
-**Best for:** quick proportional breakdowns like token spend, storage tiers, or query splits.
+**Best for:** quick percentage or budget splits at a glance.
 
 ```mermaid
 pie showData
-    title Monthly AI Token Spend (%)
-    "Frontier LLM Calls" : 55
-    "Embedding Backfill" : 20
-    "Re-Ranker & Graders" : 15
-    "Eval CI Runs" : 10
+    title Monthly Household Budget (%)
+    "Rent" : 40
+    "Groceries" : 20
+    "Utilities & Transit" : 15
+    "Savings" : 15
+    "Fun" : 10
 ```
 
-Adds `showData` to print raw values next to each slice for instant cost or traffic comparisons.
+Adding `showData` prints each raw value next to its slice for quick comparisons.
 
 ---
 
-## 13. XY Chart (`xychart-beta`) — Bar & Line Metrics
+## 13. XY Chart (`xychart-beta`) — Bar & Line Comparisons
 
-**Best for:** benchmark numbers like query latency, throughput, or recall across experiments.
+**Best for:** plotting numbers across categories or months directly in Markdown.
 
 ```mermaid
 xychart-beta
-    title "RAG Recall@5 by Retrieval Strategy"
-    x-axis ["BM25 Only", "Dense Only", "Hybrid RRF", "Hybrid + Rerank"]
-    y-axis "Recall (%)" 0 --> 100
-    bar [62, 74, 86, 93]
+    title "Steps Walked per Weekday (thousands)"
+    x-axis ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    y-axis "Steps (k)" 0 --> 12
+    bar [6, 8, 5, 10, 7]
 ```
 
-Compares quantitative results cleanly in Markdown without needing screenshots or Python plotting scripts.
+Turns simple tables into readable bar or line charts with zero external images.
 
 ---
 
-## 14. User Journey (`journey`) — Experience & Friction
+## 14. User Journey (`journey`) — Experience & Pain Points
 
-**Best for:** mapping user flows and spotting low-satisfaction pain points in products or developer workflows.
+**Best for:** walking through an everyday experience and scoring how smooth each step feels.
 
 ```mermaid
 journey
-    title Engineer Onboarding to ADF CI/CD
-    section Setup
-      Clone repo & branch: 5: Engineer
-      Configure OIDC connection: 2: Engineer, Admin
-    section Ship
-      Open PR & pass ADF-CI: 4: Engineer
-      Approve & deploy Prod: 5: Lead
+    title Visiting a Coffee Shop
+    section Arrival
+      Find parking: 2: Driver
+      Join short line: 4: Customer
+    section Order
+      Pick a drink: 5: Customer
+      Pay by tap: 5: Customer, Barista
+    section Enjoy
+      Grab seat & sip: 5: Customer
 ```
 
-Scores each step from `1` (painful) to `5` (smooth) so teams see exactly where automation helps most.
+Scores run from `1` (frustrating) to `5` (great), highlighting where friction happens (`Find parking`).
 
 ---
 
-## 15. Requirement Diagram (`requirementDiagram`) — Traceability
+## 15. Requirement Diagram (`requirementDiagram`) — Rules & Checks
 
-**Best for:** tying compliance, SLA, or security rules directly to the tests and components that verify them.
+**Best for:** linking a rule or goal directly to the item that satisfies or verifies it.
 
 ```mermaid
 requirementDiagram
-    requirement pii_rule {
-        id: SEC-1
-        text: Mask PII before external LLM calls
+    requirement road_safety {
+        id: RULE-1
+        text: Bike must have front light at night
         risk: high
-        verifymethod: test
+        verifymethod: inspection
     }
-    element pii_gate {
-        type: middleware
+    element led_light {
+        type: equipment
     }
-    pii_gate - satisfies -> pii_rule
+    led_light - satisfies -> road_safety
 ```
 
-Documents *why* a guardrail exists and links each policy directly to its enforcing component or test suite.
+Connects *what* must be true directly to *what* fulfills it.
 
 ---
 
-## 16. C4 Context Diagram (`C4Context`) — System Zoom Levels
+## 16. C4 Context Diagram (`C4Context`) — Big-Picture Boundaries
 
-**Best for:** high-level stakeholder architecture showing users, your system, and external dependencies.
+**Best for:** zooming way out to show a person, a service, and the outside helpers it relies on.
 
 ```mermaid
 C4Context
-    title RAG Copilot System Context
-    Person(user, "Analyst", "Asks questions over company docs")
-    System(rag, "RAG API", "Hybrid search + grounded LLM replies")
-    System_Ext(llm, "LLM Provider", "Generates cited answers")
-    Rel(user, rag, "Queries", "HTTPS")
-    Rel(rag, llm, "Prompts + chunks", "REST / SSE")
+    title Local Bakery Ordering System
+    Person(customer, "Customer", "Orders cakes online")
+    System(shop, "Bakery Website", "Takes orders and sends updates")
+    System_Ext(pay, "Payment App", "Processes card payments")
+    Rel(customer, shop, "Places order", "Web")
+    Rel(shop, pay, "Charges card", "HTTPS")
 ```
 
-Keeps executive views clean by zooming out to actors, boundaries, and protocols rather than low-level classes.
+Focuses strictly on people, boundaries, and interactions without cluttering the picture with inner details.
 
 ---
 
-## 17. Sankey Diagram (`sankey-beta`) — Flow Volumes
+## 17. Sankey Diagram (`sankey-beta`) — Flow Amounts
 
-**Best for:** showing where rows, tokens, or dollars actually go across pipeline stages.
+**Best for:** visualizing how a total splits and flows into smaller buckets.
 
 ```mermaid
 sankey-beta
 
-Raw Data,Bronze,100
-Bronze,Silver,85
-Bronze,Quarantine,15
-Silver,Gold,80
-Silver,Dropped,5
+Monthly Income,Needs,50
+Monthly Income,Wants,30
+Monthly Income,Savings,20
+Needs,Rent,35
+Needs,Groceries,15
 ```
 
-Band thickness scales with volume, making data loss or bad-row quarantine spikes jump right off the page.
+Band thickness scales with quantity so the biggest slices jump off the screen immediately.
 
 ---
 
-## 18. Architecture Diagram (`architecture-beta`) — Cloud Topology
+## 18. Architecture Diagram (`architecture-beta`) — Grouped Components
 
-**Best for:** compact cloud-component diagrams with built-in icons and boundary groups.
+**Best for:** neat boxed icons showing how parts connect inside a clear boundary.
 
 ```mermaid
 architecture-beta
-    group cloud(cloud)[Azure]
-    service adf(server)[ADF] in cloud
-    service adls(database)[ADLS Gen2] in cloud
-    service sql(database)[Azure SQL] in cloud
-    adf:R --> L:adls
-    adls:R --> L:sql
+    group home(cloud)[Smart Home]
+    service router(server)[Wi-Fi Router] in home
+    service hub(server)[Home Hub] in home
+    service storage(database)[Photo Backup] in home
+    router:R --> L:hub
+    hub:R --> L:storage
 ```
 
-Connects named service icons inside cloud boundaries (`in cloud`) using explicit port sides (`:R`, `:L`, `:T`, `:B`).
+Connects named icons inside a boundary group using explicit sides (`:R`, `:L`, `:T`, `:B`).
 
 ---
 

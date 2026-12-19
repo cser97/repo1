@@ -290,15 +290,18 @@ Scores run from `1` (frustrating) to `5` (great), highlighting where friction ha
 
 ```mermaid
 requirementDiagram
+
     requirement road_safety {
-        id: RULE-1
+        id: 1
         text: Bike must have front light at night
-        risk: high
-        verifymethod: inspection
+        risk: High
+        verifymethod: Inspection
     }
+
     element led_light {
         type: equipment
     }
+
     led_light - satisfies -> road_safety
 ```
 
@@ -348,15 +351,17 @@ Band thickness scales with quantity so the biggest slices jump off the screen im
 
 ```mermaid
 architecture-beta
-    group home(cloud)[Smart Home]
-    service router(server)[Wi-Fi Router] in home
-    service hub(server)[Home Hub] in home
-    service storage(database)[Photo Backup] in home
-    router:R --> L:hub
-    hub:R --> L:storage
+    group home(cloud)[SmartHome]
+
+    service router(server)[Router] in home
+    service hub(server)[HomeHub] in home
+    service storage(database)[Backup] in home
+
+    router:R -- L:hub
+    hub:R -- L:storage
 ```
 
-Connects named icons inside a boundary group using explicit sides (`:R`, `:L`, `:T`, `:B`).
+Connects named icons inside a boundary group using explicit sides (`:R`, `:L`, `:T`, `:B`). *(Note: `architecture-beta` requires **Mermaid v11.1+** — older v10 previewers will show a parse error.)*
 
 ---
 

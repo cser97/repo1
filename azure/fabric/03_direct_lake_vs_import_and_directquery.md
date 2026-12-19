@@ -55,3 +55,18 @@ flowchart TD
 ```
 
 **Catch:** By default (`Automatic`), Fabric prefers keeping the report running over telling you it fell back—so teams burn extra CUs for weeks without noticing. Confirm real behavior in **Performance Analyzer** or set **`DirectLakeBehavior = DirectLakeOnly`** in testing so any SQL View, file-count bloat, or mismatched OneLake security rule fails loudly instead of degrading silently.
+
+---
+
+## 4. Quick Notes from Core T13 (Modeling, Eviction & `sempy`)
+
+- **Column Eviction & Guardrails:** Direct Lake loads only queried columns into RAM and evicts unused ones under memory pressure; exceeding F-SKU row/file limits triggers DirectQuery fallback.
+- **Role-Playing Dimensions:** Keep one `DimDate` table linked to multiple fact dates using `USERELATIONSHIP(...)` in DAX instead of duplicating date tables.
+- **Semantic Link (`sempy`) & BPA:** Run Best Practice Analyzer from Python notebooks to catch unused columns, bi-directional filters, and slow DAX anti-patterns automatically.
+
+---
+
+## 5. High-Yield DP-600 Exam Additions
+
+- **XMLA Endpoint & Tabular Editor:** Read/Write XMLA lets **Tabular Editor** edit **Calculation Groups** (reusable DAX time-intelligence like YTD/YoY) and run BPA rules directly on live models.
+- **Composite Models & Incremental Refresh:** Mix Import/DirectQuery tables when real-time + history coexist; **Incremental Refresh** partitions huge Import tables so only recent rows reload (`RangeStart`/`RangeEnd`).

@@ -1,6 +1,6 @@
 # DP-800 AI, DevOps & Integration — Visual Guide
 
-Visual-first architecture and exam concepts for Azure SQL / SQL Server 2025 / Fabric SQL DB. Copy-pasteable syntax lives in [`repo2/azure_sql/03-ai-cicd-integration.md`](https://github.com/cser97/repo2/blob/main/azure_sql/03-ai-cicd-integration.md).
+Visual-first architecture and exam concepts for Azure SQL / SQL Server 2025 / Fabric SQL DB. Copy-pasteable syntax lives inline in the collapsible drill-downs at the bottom of this file.
 
 ---
 
@@ -62,7 +62,7 @@ flowchart TD
     HYB --> VS["Vector Search (cosine)"]
 ```
 
-**Catch:** Watch out for **filter starvation** with `DISKANN` — because post-filtering runs your `WHERE` clause *after* picking the top 10 vectors, selective filters can leave you with 1–2 rows instead of 10. Combine **Full-Text** and **Vector Search** via **RRF**, which merges both lists by *rank position* so you never have to calibrate incompatible keyword and cosine scores.
+**Catch:** Watch out for **filter starvation** with `DISKANN` — because post-filtering runs your `WHERE` clause *after* picking the top 10 vectors, selective filters can leave you with 1–2 rows instead of 10. Combine **Full-Text (BM25)** and **Vector Search** via **Reciprocal Rank Fusion (RRF)**, which merges both lists by *rank position* so you never have to calibrate incompatible keyword and cosine scores. *(Distance metric rule: use `'cosine'` for direction/meaning, `'dot'` for normalized embeddings, and `'euclidean'` for straight-line magnitude.)*
 
 ---
 

@@ -1,6 +1,6 @@
 # 02 — Lakehouse vs Warehouse vs Eventhouse
 
-Visual-first guide to picking the right Fabric data store and compute engine for your team's skills, write patterns, and latency requirements. Code syntax lives in [`repo2/fabric/`](https://github.com/cser97/repo2/tree/main/fabric).
+Visual-first guide to picking the right Fabric data store and compute engine for your team's skills, write patterns, and latency requirements. Syntax lives inline inside collapsible drill-down sections across this folder (`04`, `06`–`09`).
 
 ---
 

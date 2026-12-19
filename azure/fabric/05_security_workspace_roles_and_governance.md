@@ -51,3 +51,14 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of **Domains** like business departments on a floor map—they help organize workspaces and delegate certain settings without giving department leads tenant-wide Admin power. The subtle catch is **downstream protection**: once a user exports a sensitive report to Excel or PDF, workspace permissions stop protecting it—which is why **Purview sensitivity labels** matter, since they travel with the file even after it leaves Fabric.
+
+---
+
+## 4. Quick Notes from Core T3 (Identity & Fallback Rules)
+
+- **Workspace Managed Identity (WMI):** Passwordless workspace-level identity for connecting pipelines and shortcuts to ADLS/Key Vault with zero stored secrets.
+- **DAX RLS vs T-SQL RLS:** Semantic Model RLS applies only inside Power BI; T-SQL RLS applies on the SQL Endpoint — align them to avoid side-door leaks or Direct Lake fallback.
+- **Endorsements:** Tag clean Gold datasets as **Promoted** (team-ready) or **Certified** (admin-vetted) so analysts stop trusting random duplicates.
+
+- **Dynamic RLS & OneLake Catalog (DP-600):** Filter rows dynamically with `USERPRINCIPALNAME()` in DAX; discover and govern endorsed items centrally in the **OneLake Catalog** (formerly **Data Hub**).
+- **Managed Private Endpoints & Workspace Identity (DP-700):** Use **Workspace Identity** for passwordless auth and **Managed Private Endpoints** to reach private Azure SQL/ADLS without exposing traffic to the public internet.

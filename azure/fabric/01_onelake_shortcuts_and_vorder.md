@@ -1,6 +1,6 @@
 # 01 — OneLake, Shortcuts & V-Order Storage
 
-Visual-first guide to Microsoft Fabric's unified storage layer: OneLake Delta-Parquet format, `Files/` vs `Tables/`, zero-copy Shortcuts, and V-Order compression. Code syntax lives in [`repo2/fabric/`](https://github.com/cser97/repo2/tree/main/fabric).
+Visual-first guide to Microsoft Fabric's unified storage layer: OneLake Delta-Parquet format, `Files/` vs `Tables/`, zero-copy Shortcuts, and V-Order compression. Syntax lives inline inside collapsible drill-down sections across this folder (`04`, `06`–`09`).
 
 ---
 
@@ -67,3 +67,11 @@ flowchart TD
 ```
 
 **Why this matters in production:** **V-Order** is a write-time tax that pays off on repeated reads—it stays 100% open Parquet (Databricks and Trino can still read it cleanly), so there's no vendor lock-in. The production trade-off is simple: keep V-Order **ON** for Gold tables read heavily by Power BI, and turn it **OFF** on write-heavy Bronze/Silver staging tables where Spark spends extra CPU sorting data that no dashboard ever sees.
+
+---
+
+## 5. Quick Notes from Core T2 & T5 (ABFSS, Mirroring & Quarantine)
+
+- **ABFSS Path:** `abfss://<workspace_id>@onelake.dfs.fabric.microsoft.com/<item_id>/Tables/<table>` — always use GUIDs or relative paths in notebooks so CI/CD swaps work cleanly.
+- **Database Mirroring:** Zero-code continuous replication (Azure SQL, Cosmos DB, Snowflake) straight into OneLake Delta without pipelines.
+- **Managed vs External Tables & Quarantine:** Dropping a Managed table deletes data + metadata; route bad Bronze rows to a **Quarantine** table instead of failing the whole batch.

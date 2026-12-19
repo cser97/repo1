@@ -1,6 +1,6 @@
 # AI Engineering Learning Index
 
-Visual-first system design guides distilled from your `AI/notes` (`T1–T13`), `Projectx/agentic-ai-playbook`, and target Applied AI / FDE job descriptions (Google Cloud, Microsoft, Frontier Labs). Runnable Python implementations live in `Projectx/agentic-ai-playbook/`.
+Visual-first system design guides covering ingestion, vector search, RAG architectures, agents/MCP, guardrails, LLMOps, and Azure AI Foundry. Distilled from `AI_Visual_Blueprints.md`, `AI_Visual_Mindmap.txt`, `T1–T13`, and `Projectx/agentic-ai-playbook/`. Runnable Python implementations live in `Projectx/agentic-ai-playbook/`.
 
 ## Learning Path
 
@@ -11,3 +11,6 @@ Visual-first system design guides distilled from your `AI/notes` (`T1–T13`), `
 5. [Agents, ReAct, Multi-Agent Swarms & MCP](05_agents_react_multiagent_and_mcp.md)
 6. [Memory, Guardrails, Semantic Caching & Routing](06_memory_guardrails_caching_and_routing.md)
 7. [Streaming Serving, Fine-Tuning & LLMOps Evals](07_serving_finetuning_and_llmops_evals.md)
+8. [Azure AI & Microsoft Foundry Architecture](08_azure_ai_foundry_architecture.md)
+
+> Raw backup notes (`T1–T13.txt`), `QnA.txt`, and external references live locally in `_archive/` (git-ignored) for AI lookup only.

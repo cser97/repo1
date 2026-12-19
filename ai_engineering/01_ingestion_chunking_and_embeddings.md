@@ -19,6 +19,19 @@ flowchart TD
 
 **Why this matters in production:** Think of the **Local PII Gatekeeper** as a privacy shredder that runs on *your* own server before anything leaves the building — once an SSN or email hits a third-party API log, you cannot un-send it. Counting **BPE tokens** early matters because models charge per token, not per word, and code or punctuation-heavy logs often burn 2–3× more tokens than plain English prose.
 
+### Digital PDF vs Scanned OCR Routing
+
+```mermaid
+flowchart TD
+    PDF[/"Raw PDF Page"/] --> CHK{{"Selectable Text Stream?"}}
+    CHK -->|"Yes (~50ms/page)"| DIG["Direct Stream Extract<br/>(pypdf / pdfplumber)"]
+    CHK -->|"No (~1200ms/page)"| OCR["Vision OCR Engine<br/>(EasyOCR / PyTesseract)"]
+    DIG --> HYG["4-Step Hygiene + PII Gate<br/>(Stream page-by-page; close PIL)"]
+    OCR --> HYG
+```
+
+**Why this matters in production:** Rasterizing a 500-page scanned PDF into RAM at once will **OOM-kill** your ingestion container, so stream pages with a generator and call `PIL.close()` after every page. Always run **4-step hygiene** (Unicode `NFKD` normalize, strip ASCII control chars, collapse spaces, cap `\n{3,}`) before masking PII.
+
 ---
 
 ## 2. Chunking Strategies Trade-Off
@@ -61,3 +74,39 @@ flowchart TD
 ```
 
 **Why this matters in production:** The #1 silent bug in RAG apps is upgrading your **online** embedding model without re-embedding the **offline** database — numbers from two different embedding models don't speak the same coordinate system, so search accuracy quietly collapses to random noise. When comparing dense vectors, default to **Cosine Similarity** (which measures angle, not raw length) so a crisp 2-sentence answer isn't penalized against a rambling 10-sentence chunk.
+
+---
+
+<details>
+<summary><strong>Reference: Token Sizing, Chunking Matrix, Similarity Math & Traps</strong></summary>
+
+#### Token Estimation & Budget Sizing
+- **English prose**: `1 token ≈ 0.75 words ≈ 4 chars` (`1,000 tokens ≈ 750 words`).
+- **Source code**: `1 token ≈ 0.50 words ≈ 2.5 chars` (denser syntax tokens).
+- **Monthly cost**: `(Ingested Words / 0.75) × (Cost per 1,000 Tokens / 1,000)`.
+
+#### Chunking Strategy Matrix
+| Strategy | Target Size / Overlap | Best Workload | Key Trade-Off |
+| :--- | :--- | :--- | :--- |
+| **Fixed-Size Token** | `512` tok / `50` overlap | Uniform logs, transcripts | Slices sentences/tables mid-row |
+| **Recursive Character** | `500–1000` tok / `100` overlap | General enterprise PDFs | Minor drift across complex tables |
+| **Structure-Aware** | By Markdown `H1/H2` or HTML | Technical manuals, API specs | Variable chunk sizes |
+| **Semantic Distance** | Split on cosine delta `> 0.3` | Varied narrative prose | 3–5× slower (extra embeddings) |
+
+#### Similarity Metrics & Normalized Shortcut
+| Metric | Formula | Range | When to Use |
+| :--- | :--- | :--- | :--- |
+| **Cosine Similarity** | `(A · B) / (‖A‖ ‖B‖)` | `[-1, 1]` | Default for text chunks of varying length |
+| **Dot Product (IP)** | `Σ (A_i × B_i)` | `[-∞, +∞]` | Magnitude-sensitive; **3–5× faster** if L2-normalized |
+| **Euclidean (L2)** | `√Σ (A_i − B_i)²` | `[0, +∞]` | Straight-line geometric distance |
+
+> When vectors are **L2-normalized** (`‖A‖ = ‖B‖ = 1`), **Dot Product == Cosine Similarity**.
+
+#### Phase 1 Production Traps
+- **Zero overlap**: Predicates severed at chunk seams → enforce **10–15%** sliding overlap.
+- **In-memory OCR**: Loading full 500-page PDF blows RAM (OOM) → stream pages via generator + `PIL.close()`.
+- **Stripped headers**: Chunks lose topic context → prepend parent hierarchy (`H1 > H2`) to every chunk.
+- **Unnormalized dot product**: Long boilerplate chunks score artificially high → L2-normalize before indexing.
+- **Parser gotchas**: `pdfplumber` preserves tables; `python-docx` `doc.paragraphs` skips tables; `trafilatura` strips web boilerplate; `EasyOCR(..., detail=0)` skips bbox clutter; never **stem** text before dense embeddings; fix **ligatures** (`fi`/`fl`) via `NFKD`/`NFKC`; pre-compile regex to avoid **ReDoS** catastrophic backtracking; **Microsoft Presidio** pairs regex + local NER.
+
+</details>

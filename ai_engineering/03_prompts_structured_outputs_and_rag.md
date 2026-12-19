@@ -58,3 +58,25 @@ flowchart TD
 **Why this matters in production:** Every extra grader and retry is another LLM call — which silently **doubles or triples your latency and token bill** if you run it on every casual question. Treat CRAG and Self-RAG like insurance: turn them on for high-stakes answers (compliance, medical, financial math) or only when initial search scores drop below a confidence threshold, while letting easy high-confidence hits take the fast path.
 
 > For the full side-by-side map of all 5 RAG architectures (Naive, Advanced, Modular, Agentic, GraphRAG), see [04 — RAG Architectures & Types](04_rag_architectures_and_types.md).
+
+---
+
+<details>
+<summary><strong>Reference: Hyperparameters, CoT, CRAG Thresholds & Context Ordering</strong></summary>
+
+#### Decoding Hyperparameter Matrix
+| Parameter | Range | Production Setting | Impact |
+| :--- | :--- | :--- | :--- |
+| `temperature` | `0.0 – 2.0` | `0.0` (RAG/SQL/JSON), `0.7` (creative) | Controls token sampling randomness |
+| `top_p` | `0.0 – 1.0` | `0.1` (deterministic), `0.95` (chat) | Nucleus cumulative probability cap |
+| `seed` | Any integer | Static (e.g. `42`) | Best-effort repeatable runs |
+| `max_tokens` | `1 – limit` | Hard ceiling (e.g. `1024`) | Caps runaway output bills |
+
+#### Reasoning & Anti-Hallucination Controls
+- **Chain-of-Thought (CoT) + Few-Shot**: Forcing explicit step-by-step intermediate tokens boosts arithmetic/logic accuracy by **~35–40%+**.
+- **CRAG confidence gates**: `Score ≥ 0.85` → grounded synthesis · `0.40–0.85` → rewrite query & re-retrieve · `< 0.40` → explicit negative refusal.
+- **Lost-in-the-Middle ordering**: Place highest-scoring chunks at both **edges**: `[C1, C3, C5, ..., C6, C4, C2]`.
+- **Context saturation trap**: Injecting 20–30 chunks burns ~25k tokens with no recall gain → cap re-ranked context at **Top-5 chunks**.
+- **Backtick JSON trap**: Never strip ```` ```json ```` with regex → enforce native Pydantic / `json_schema` constrained decoding.
+
+</details>

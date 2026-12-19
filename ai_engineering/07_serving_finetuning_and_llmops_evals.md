@@ -72,3 +72,38 @@ flowchart TD
 ```
 
 **Why this matters in production:** Splitting evaluation into **three separate scores** saves hours of blind debugging: low **Context Recall** means your *search/chunking* missed the right doc (fixing the prompt won't help), while high Recall with low **Faithfulness** means your *LLM hallucinated* despite holding the right doc. Keep in mind that LLM-as-a-judge graders cost money and have minor variance of their own, so run them on a curated golden dataset in CI and sample live traffic rather than scoring 100% of production calls.
+
+---
+
+<details>
+<summary><strong>Reference: VRAM Sizing Math, LoRA Formula, Ragas Equations & Phase 6 Traps</strong></summary>
+
+#### Local SLM Hardware VRAM Sizing
+Formula: `VRAM (GB) = (Params in Billions × Bytes per Param) × 1.25` *(25% KV cache buffer)*
+
+| Precision | Bytes / Param | 7B–8B Model VRAM | Typical Hardware |
+| :--- | :--- | :--- | :--- |
+| **FP16** (full) | `2.0` | `~17.5–20.0 GB` | Datacenter A100 / RTX 3090–4090 (24GB) |
+| **Q4_K_M** (4-bit GGUF) | `0.5` | `~4.4–5.0 GB` | Consumer RTX 4060 (8GB) / M-Series Mac |
+
+- **24GB GPU (RTX 4090)** runs **14B–32B** models in 4-bit quantization, or **7B** in full FP16.
+
+#### LoRA / QLoRA Core Math
+- `W_adapted = W_frozen + (B × A)` where rank `r ≪ d` (typically `r=8–16`, scaled by `alpha`) — freezes **~99.8%** of base weights and cuts training VRAM by up to **80%**.
+- **QLoRA** loads the frozen base model in **4-bit NormalFloat (`NF4`)** + double quantization so 7B–8B fine-tuning fits on a single consumer/T4 GPU.
+
+#### Streaming Latency Distinction
+- **TTFT (Time-To-First-Token)** = wait before token #1 appears; **Inter-Token Latency** = speed per subsequent token (SSE optimizes perceived TTFT).
+
+#### Ragas Triad Equations & CI Gate
+- **Faithfulness**: `grounded_claims / total_claims` (anti-hallucination; block CI if **`< 0.85`**).
+- **Context Recall**: `attributed_ground_truth_sentences / total_ground_truth_sentences` (retrieval completeness).
+- **Answer Relevance**: mean cosine similarity between generated answer and reverse-generated prompts (intent alignment).
+
+#### Phase 4 & 6 Production Traps
+- **CORS wildcard leak**: Never deploy `allow_origins=["*"]` with credentials/auth on FastAPI SSE endpoints — list explicit internal origins.
+- **Sync Flask blocking**: 5 concurrent token streams freeze WSGI workers → use async FastAPI + `AsyncOpenAI` + `StreamingResponse`.
+- **Catastrophic forgetting (SFT/LoRA)**: Mixing **15–20% general instruction data** (e.g. OpenOrca) preserves general reasoning.
+- **vLLM KV cache CUDA OOM**: Set `gpu_memory_utilization = 0.90` and cap `max_model_len` to your real context budget.
+
+</details>

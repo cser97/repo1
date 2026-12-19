@@ -51,3 +51,19 @@ flowchart TD
 ```
 
 **Why this matters in production:** Watch out for **false cache hits** — "What is my *2025* balance?" and "What is my *2026* balance?" have sky-high cosine similarity even though the answer is completely different, so keep thresholds tight (`>= 0.95`), scope cache keys by `tenant_id`/user, and never semantically cache personalized or real-time queries. On cache misses, the **Smart Router** lets you reserve frontier GPUs for genuinely hard reasoning instead of burning quota on yes/no sorting.
+
+---
+
+<details>
+<summary><strong>Reference: Semantic Cache Distance Math & High-Availability Traps</strong></summary>
+
+#### Semantic Cache Distance Threshold
+- `Cosine Distance = 1.0 − Cosine Similarity`.
+- **Standard FAQ hit**: `distance ≤ 0.06–0.08` (`similarity ≥ 0.92–0.94`) — delivers **~8ms** latency, **`$0`** inference cost, and **50%+** API savings on repetitive traffic.
+- **High-precision / multi-plan guard**: tighten to **`distance ≤ 0.05`** (`similarity ≥ 0.95`) and **filter by `tenant_id` / plan metadata** so `"Plan A"` never returns `"Plan B"`.
+
+#### Gateway Resilience
+- Pair **complexity routing** (SLM for FAQ/classify → Frontier LLM for SQL/code/logic) with **circuit breakers**, exponential backoff on `429`, and automatic failover across regions/models.
+- On Azure, enforce **APIM AI Gateway**, **Prompt Shields**, and **Content Safety** centrally instead of re-implementing rate limits per app.
+
+</details>

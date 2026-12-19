@@ -11,6 +11,8 @@ Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, an
 | [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800), Azure Functions | Ready |
 | [`ai_engineering/`](ai_engineering/README.md) | RAG, hybrid search, ReAct/multi-agent, MCP, guardrails, caching, serving, evals & Foundry | Ready (8 guides + inline syntax) |
 | [`apis/`](apis/README.md) | REST/FastAPI hosting, OAuth2/OIDC, cursor pagination, webhooks, 429 fallbacks, SSE | Ready (5 visual guides) |
+| [`python/`](python/README.md) | Core syntax, control flow, concurrency, regex, Pandas & distributed NLP | Ready (5 syntax guides) |
+| [`sql/`](sql/README.md) | DDL/DML, 6 index types, joins, CTEs, windows, DuckDB & Lakehouse `MERGE INTO` | Ready (4 syntax guides) |
 
 ### Azure Sub-Tracks (`azure/`)
 - [`azure/databricks/`](azure/databricks/README.md) — Unity Catalog, Delta Lake internals, AQE, Lakeflow/DLT, MLOps

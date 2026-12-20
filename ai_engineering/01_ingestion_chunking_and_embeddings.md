@@ -112,56 +112,149 @@ flowchart TD
 </details>
 
 <details>
-<summary><strong>Inline Code & Syntax: Ingestion, PII, Tokens & Chunking (from repo2/ai/01)</strong></summary>
+<summary><strong>Syntax 1: PDF & OCR Extraction (pypdf, pdfplumber, EasyOCR)</strong></summary>
 
-Prepare source text before splitting it into chunks. The output of these snippets is the input to the embedding and indexing examples in [02 — Embeddings & Vector Indexes](02_embeddings_and_vector_indexes.md).
-
-#### 1. Text Cleaning & PII Masking (`T1`)
-
-Raw documents often contain inconsistent Unicode characters, stray whitespace, and sensitive data that should never enter a vector index or external LLM prompt. `clean_text` normalizes characters with `NFKC` and collapses extra spaces and blank lines so embeddings stay consistent across sources. `mask_pii` applies regex substitutions to redact emails, IPv4 addresses, and SSNs before chunking or storage—watch out that regex alone misses edge formats like unhyphenated SSNs or non-ASCII names.
+Pick fast stream extraction for digital PDFs and page-by-page OCR for scanned pages so RAM never spikes on large files.
 
 ```python
+from pypdf import PdfReader
+import pdfplumber
+
+# 1. Digital PDF — fast plain text (~50ms/page)
+def extract_pdf_text(path: str) -> str:
+    reader = PdfReader(path)
+    return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+
+# 2. Digital PDF with tables — preserves row/column structure
+def extract_pdf_tables(path: str):
+    with pdfplumber.open(path) as pdf:
+        return [page.extract_tables() for page in pdf.pages]
+
+# 3. Scanned PDF — stream page-by-page OCR and close PIL image immediately
+def extract_scanned_pdf_ocr(path: str, langs=("en",)) -> str:
+    import easyocr
+    import numpy as np
+    from pdf2image import convert_from_path, pdfinfo_from_path
+
+    reader = easyocr.Reader(list(langs), gpu=False)
+    total_pages = pdfinfo_from_path(path)["Pages"]
+    pages = []
+    for p in range(1, total_pages + 1):
+        img = convert_from_path(path, first_page=p, last_page=p)[0]
+        try:
+            lines = reader.readtext(np.array(img), detail=0)  # text only, no bbox clutter
+            pages.append(" ".join(lines))
+        finally:
+            img.close()  # prevents OOM on 500+ page PDFs
+    return "\n\n".join(pages)
+```
+
+> `python-docx` `doc.paragraphs` skips tables — iterate `doc.tables` separately for Word docs.
+
+</details>
+
+<details>
+<summary><strong>Syntax 2: Text Cleaning & Local PII Masking (unicodedata + re)</strong></summary>
+
+Always normalize Unicode and strip control characters *before* masking PII, using pre-compiled regexes on your own server before any API call.
+
+```python
+import html
 import re
 import unicodedata
 
+# Pre-compile once at module load (faster + avoids ReDoS backtracking issues)
+CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+SPACE_RE = re.compile(r"[ \t]+")
+BLANK_LINES_RE = re.compile(r"\n{3,}")
+
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+PHONE_RE = re.compile(r"(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
+IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+
 def clean_text(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text)
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
+    text = unicodedata.normalize("NFKC", html.unescape(text))  # fixes fi/fl ligatures
+    text = CTRL_RE.sub("", text).replace("\u00a0", " ")
+    text = SPACE_RE.sub(" ", text)
+    return BLANK_LINES_RE.sub("\n\n", text).strip()
 
 def mask_pii(text: str) -> str:
-    text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", "[EMAIL_REDACTED]", text)
-    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[IP_REDACTED]", text)
-    text = re.sub(r"\b\d{3}-\d{2}-\d{4}\b", "[SSN_REDACTED]", text)
+    text = EMAIL_RE.sub("[EMAIL_REDACTED]", text)
+    text = PHONE_RE.sub("[PHONE_REDACTED]", text)
+    text = IPV4_RE.sub("[IP_REDACTED]", text)
+    text = SSN_RE.sub("[SSN_REDACTED]", text)
     return text
 ```
 
-#### 2. Token Counting (`tiktoken`)
+> Regex catches structured patterns only — pair with local NER (e.g., **Microsoft Presidio**) to redact human names and free-form addresses.
 
-LLMs bill and enforce context limits by tokens rather than characters or words, so estimating budget by word count leads to unexpected truncation or cost overruns. This snippet loads the `cl100k_base` tokenizer, encodes a string into integer token IDs, and prints both the exact token count and the decoded text. Use the encoding that matches your target model family so chunk sizes align with real prompt limits.
+</details>
+
+<details>
+<summary><strong>Syntax 3: BPE Tokenization & Token Counting (tiktoken)</strong></summary>
+
+Count exact tokens (not words) before chunking or sending prompts so you never blow context limits or budgets.
 
 ```python
 import tiktoken
 
+# Use the encoding matching your model family (e.g., cl100k_base or o200k_base)
 enc = tiktoken.get_encoding("cl100k_base")
-tokens = enc.encode("Hello world")
-print(len(tokens), enc.decode(tokens))
+
+text = "Returns are accepted within 14 days for ERR-9021."
+token_ids = enc.encode(text)
+
+print("Token count:", len(token_ids))
+print("Token pieces:", [enc.decode([t]) for t in token_ids])
+
+def estimate_cost_usd(text: str, price_per_1m_tokens: float) -> float:
+    return (len(enc.encode(text)) / 1_000_000) * price_per_1m_tokens
 ```
 
-#### 3. Fixed-Window & Section Chunking (`T2`)
+> Code and punctuation-heavy logs often use **2–3× more tokens** than plain English prose of the same word count.
 
-Long documents exceed embedding and context limits and dilute retrieval precision when indexed whole. `chunk_fixed_window` splits text on whitespace into overlapping word windows so sentences straddling a boundary remain intact. `chunk_by_sections` splits Markdown on `#`–`###` headings and attaches `chunk_id`, `source_file`, and `section_title` metadata so retrieved chunks keep their structural context and support citations.
+</details>
+
+<details>
+<summary><strong>Syntax 4: Chunking Strategies (Fixed, Recursive, Section & Semantic)</strong></summary>
+
+Slice cleaned text into searchable pieces matching your document shape — **recursive splitting with 10–15% overlap** is the safest default.
 
 ```python
 import re
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+import numpy as np
 
+# 1. Fixed-window word chunks with overlap
 def chunk_fixed_window(text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
     words = text.split()
     step = max(1, chunk_size - overlap)
     return [" ".join(words[i : i + chunk_size]) for i in range(0, len(words), step)]
 
+# 2. Recursive split (paragraphs -> lines -> sentences -> words)
+def chunk_recursive(text: str, max_chars: int = 800, seps=("\n\n", "\n", ". ", " ")) -> List[str]:
+    if len(text) <= max_chars or not seps:
+        return [text.strip()] if text.strip() else []
+    sep = next((s for s in seps if s in text), None)
+    if sep is None:
+        return chunk_recursive(text, max_chars, seps[1:])
+
+    chunks, buf = [], ""
+    for part in text.split(sep):
+        cand = f"{buf}{sep}{part}" if buf else part
+        if len(cand) <= max_chars:
+            buf = cand
+        else:
+            if buf:
+                chunks.append(buf.strip())
+            chunks.extend(chunk_recursive(part, max_chars, seps[1:]) if len(part) > max_chars else [])
+            buf = "" if len(part) > max_chars else part
+    if buf.strip():
+        chunks.append(buf.strip())
+    return chunks
+
+# 3. Structure-aware Markdown section chunking (keeps headers + citation metadata)
 def chunk_by_sections(text: str, source_file: str) -> List[Dict[str, Any]]:
     sections = re.split(r"(?m)^(#{1,3}\s+.+)$", text)
     chunks, title = [], "General"
@@ -179,6 +272,62 @@ def chunk_by_sections(text: str, source_file: str) -> List[Dict[str, Any]]:
                 "text": part,
             })
     return chunks
+
+# 4. Semantic chunking — start a new chunk when sentence similarity drops
+def chunk_semantic(sentences: List[str], embeddings: np.ndarray, min_sim: float = 0.7) -> List[str]:
+    groups, current = [], [sentences[0]]
+    for i in range(1, len(sentences)):
+        a, b = embeddings[i - 1], embeddings[i]
+        sim = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))
+        if sim < min_sim:
+            groups.append(" ".join(current))
+            current = [sentences[i]]
+        else:
+            current.append(sentences[i])
+    groups.append(" ".join(current))
+    return groups
 ```
+
+</details>
+
+<details>
+<summary><strong>Syntax 5: Vectorization (Dense + Sparse) & Cosine Similarity</strong></summary>
+
+Turn each chunk into **meaning vectors (dense)** and **exact keyword scores (sparse)**, then compare a user question using the *same* model and metric.
+
+```python
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+chunks = [
+    "Returns are accepted within 14 days.",
+    "Fix error ERR-9021 by restarting the worker.",
+]
+query = "How do I fix ERR-9021?"
+
+# 1. Dense vectors (local vendor-neutral example; swap for any embedding API)
+from sentence_transformers import SentenceTransformer
+
+embedder = SentenceTransformer("all-MiniLM-L6-v2")
+doc_vecs = embedder.encode(chunks, normalize_embeddings=True)   # L2-normalized!
+query_vec = embedder.encode([query], normalize_embeddings=True)[0]
+
+# 2. Cosine similarity (with L2-normalized vectors, dot product == cosine)
+def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
+    denom = np.linalg.norm(a) * np.linalg.norm(b)
+    return float(np.dot(a, b) / denom) if denom > 0 else 0.0
+
+dense_scores = doc_vecs @ query_vec  # fast shortcut because normalize_embeddings=True
+
+# 3. Sparse keyword vectors (TF-IDF catches exact SKUs / codes like ERR-9021)
+tfidf = TfidfVectorizer(lowercase=True, token_pattern=r"\b[a-zA-Z0-9-]+\b")
+sparse_matrix = tfidf.fit_transform(chunks)
+sparse_scores = (sparse_matrix @ tfidf.transform([query]).T).toarray().ravel()
+
+print("Dense scores :", np.round(dense_scores, 3))
+print("Sparse scores:", np.round(sparse_scores, 3))
+```
+
+> Never mix vectors from two different embedding models. Next step (FAISS, Chroma, HNSW, BM25 & RRF): [02 — Vector DBs, Hybrid Search & Re-Ranking](02_vector_dbs_hybrid_search_and_reranking.md).
 
 </details>

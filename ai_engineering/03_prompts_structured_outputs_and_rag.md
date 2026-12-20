@@ -1,6 +1,6 @@
 # 03 — Prompts, Structured JSON & Production RAG
 
-Visual-first guide to LLM message roles, decoding controls, strict Pydantic JSON outputs, grounded RAG citations, and anti-hallucination guardrails.
+> **Where we are (Step 3 of 9):** `01` turned messy PDFs into clean chunks & vectors · `02` found the **top 3–5 best chunks** for a user's question · **Now in `03`**, you hand those chunks to the **LLM** with strict rules so it replies cleanly (accurate JSON or cited answer) instead of guessing or making stuff up.
 
 ---
 
@@ -82,38 +82,14 @@ flowchart TD
 </details>
 
 <details>
-<summary><strong>Inline Code & Syntax: Prompts, Pydantic JSON & Tool Calling (from repo2/ai/04)</strong></summary>
+<summary><strong>Syntax 1 (Matches Section 1): Roles, Temperature & Structured JSON Call</strong></summary>
 
-#### 1. Gemini Client Initialization & Hyperparameters (`google-genai`)
-
-Calling Gemini reliably in production requires explicit API authentication, system guardrails, and sampling settings tailored to your task. This snippet initializes `genai.Client` from `GEMINI_API_KEY` and sends a prompt to `gemini-2.5-flash` with `GenerateContentConfig`. Setting `temperature=0.0` produces deterministic output ideal for JSON or SQL, while `top_p` and `max_output_tokens` cap randomness and response length.
+One real LLM call combining `system` + `user` roles, `temperature=0.0`, `max_tokens`, and a typed Pydantic schema (uses the universal OpenAI-compatible client — works with OpenAI, Azure OpenAI, Ollama, vLLM, and Gemini).
 
 ```python
 import os
-from google import genai
-from google.genai import types
-
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-
-resp = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents="Summarize Delta Lake liquid clustering in 2 bullets.",
-    config=types.GenerateContentConfig(
-        system_instruction="Be concise and factual. Refuse out-of-scope requests.",
-        temperature=0.0,   # deterministic JSON / SQL; use 0.7-1.0 for creative text
-        top_p=0.9,
-        max_output_tokens=512,
-    ),
-)
-print(resp.text)
-```
-
-#### 2. Strict Structured Output (`Pydantic` + `response_schema`)
-
-Parsing free-form LLM text with regex breaks downstream code whenever the model changes wording or adds commentary. Defining a Pydantic `BaseModel` with `Literal` enums and field constraints (`ge=0`) and passing it as `response_schema` with `response_mime_type="application/json"` constrains Gemini to emit valid JSON matching that contract. `model_validate_json` then deserializes and validates the response into a typed Python object, raising immediately if anything violates the schema.
-
-```python
 from typing import Literal
+from openai import OpenAI
 from pydantic import BaseModel, Field
 
 class IncidentSummary(BaseModel):
@@ -122,42 +98,112 @@ class IncidentSummary(BaseModel):
     live_lag_seconds: int = Field(ge=0)
     recovery_steps: list[str]
 
-resp = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents="Node 4 threw ERR-9021 with 380s replication lag.",
-    config=types.GenerateContentConfig(
-        temperature=0.0,
-        response_mime_type="application/json",
-        response_schema=IncidentSummary,
-    ),
+# Swap base_url for local Ollama / Azure / Gemini OpenAI-compat endpoint
+client = OpenAI(api_key=os.getenv("LLM_API_KEY"))
+
+resp = client.beta.chat.completions.parse(
+    model="gpt-4o-mini",
+    messages=[
+        {"role": "system", "content": "Extract structured incident JSON. Do not guess missing facts."},
+        {"role": "user", "content": "Node 4 threw ERR-9021 with 380s replication lag."},
+    ],
+    temperature=0.0,               # 0.0 = deterministic (JSON/SQL/RAG); 0.7+ = creative
+    max_tokens=512,                # hard ceiling to prevent runaway bills
+    response_format=IncidentSummary,
 )
-parsed = IncidentSummary.model_validate_json(resp.text)
+parsed: IncidentSummary = resp.choices[0].message.parsed
 print(parsed.severity, parsed.live_lag_seconds)
 ```
 
-#### 3. Function / Tool Calling Declaration
+> Never beg in prose for "only JSON" or strip ```` ```json ```` with regex — enforce the schema natively so invalid output fails cleanly.
 
-LLMs cannot inspect live databases or internal APIs on their own, so they need structured tool definitions to request fresh data. Passing a plain Python function (`get_order_status`) with type hints and a docstring in `tools=[...]` lets the SDK expose its schema to Gemini automatically. When the user asks about an order, the model invokes the tool with the extracted `order_id` and uses the returned dict to ground its reply—note that in production you should guard side-effecting tools behind validation and timeouts.
+</details>
+
+<details>
+<summary><strong>Syntax 2 (Matches Section 2): Grounded RAG Call + Citation Check</strong></summary>
+
+Continues directly from `top_5_for_llm` returned by the Re-Ranker in [02 — Syntax 5](02_vector_dbs_hybrid_search_and_reranking.md): puts top chunks at the **edges** (fixes Lost-in-the-Middle), calls the LLM with refusal rules, and verifies every cited `[chunk_id]` actually exists.
 
 ```python
-def get_order_status(order_id: str) -> dict:
-    """Returns shipping status for an order ID."""
-    return {"order_id": order_id, "status": "shipped", "eta_days": 2}
+import re
+from typing import Dict, List
 
-resp = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents="Where is order ORD-2026-1001?",
-    config=types.GenerateContentConfig(
-        tools=[get_order_status],
-        temperature=0.0,
-    ),
-)
-print(resp.text)
+def order_edges_first(chunks: List[Dict]) -> List[Dict]:
+    # [C1, C2, C3, C4, C5] -> [C1, C3, C5, C4, C2] (best chunks at start & end)
+    return chunks[0::2] + chunks[1::2][::-1]
+
+def build_rag_messages(question: str, top_chunks: List[Dict]) -> List[Dict]:
+    ordered = order_edges_first(top_chunks)
+    context = "\n\n".join(f"[{c['chunk_id']}] {c['text']}" for c in ordered)
+    return [
+        {
+            "role": "system",
+            "content": (
+                "Answer ONLY using the provided context. "
+                "Cite sources inline as [chunk_id]. "
+                "If missing from context, reply: 'Not found in provided docs.'"
+            ),
+        },
+        {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
+    ]
+
+def verify_citations(answer: str, retrieved_chunks: List[Dict]) -> List[str]:
+    valid_ids = {c["chunk_id"] for c in retrieved_chunks}
+    cited_ids = re.findall(r"\[([^\[\]]+)\]", answer)
+    return [cid for cid in cited_ids if cid not in valid_ids]  # empty = all citations real!
+
+# End-to-end grounded RAG call
+question = "How do I fix ERR-9021?"
+messages = build_rag_messages(question, top_5_for_llm)
+reply = client.chat.completions.create(model="gpt-4o-mini", messages=messages, temperature=0.0)
+answer = reply.choices[0].message.content
+fake_ids = verify_citations(answer, top_5_for_llm)
+print(answer if not fake_ids else f"Blocked fake citations: {fake_ids}")
 ```
 
-#### 4. Few-Shot & Chain-of-Thought Template
+</details>
 
-Zero-shot prompts often waver on borderline categories or inconsistent output labels. This template embeds concrete input-to-label examples alongside a short reasoning cue before injecting `{user_query}`, steering the model toward the exact taxonomy (`BILLING`, `SHIPPING`, or `TECHNICAL`). Keep examples balanced across classes so the model does not over-predict whichever label appears most often.
+<details>
+<summary><strong>Syntax 3 (Matches Section 3): CRAG Gate + Self-RAG Support Check</strong></summary>
+
+Two safety checks wrapping the grounded RAG call: **CRAG** checks chunk quality *before* generating; **Self-RAG** checks whether the draft answer is actually supported by those chunks *before* returning it.
+
+```python
+def crag_route(top_score: float) -> str:
+    if top_score >= 0.85:
+        return "GENERATE"     # strong chunks -> fast path
+    if top_score >= 0.40:
+        return "REWRITE"      # weak chunks -> rewrite query & re-retrieve once
+    return "REFUSE"           # irrelevant -> explicit refusal
+
+def answer_with_safety_checks(question: str, chunks: List[Dict], top_score: float,
+                              rewrite_fn, retrieve_fn, generate_fn, is_supported_fn) -> str:
+    # Step 1 — CRAG (grade inputs before generating)
+    route = crag_route(top_score)
+    if route == "REFUSE":
+        return "Not found in provided docs."
+    if route == "REWRITE":
+        chunks = retrieve_fn(rewrite_fn(question))
+        if not chunks:
+            return "Not found in provided docs."
+
+    # Step 2 — Generate grounded draft
+    draft = generate_fn(question, chunks)
+
+    # Step 3 — Self-RAG (grade output before returning)
+    if is_supported_fn(draft, chunks):
+        return draft
+    return "Not found in provided docs."
+```
+
+> Thresholds (`0.85` / `0.40`) depend on your re-ranker scale — tune them on an eval set ([07](07_serving_finetuning_and_llmops_evals.md)). Next step: [04 — RAG Architectures & Types](04_rag_architectures_and_types.md).
+
+</details>
+
+<details>
+<summary><strong>Extra Syntax (Prompting Reference): Few-Shot & CoT Template</strong></summary>
+
+Kept here as an optional prompting technique when zero-shot labels wobble (not part of the core 3-diagram RAG pipeline above).
 
 ```python
 FEW_SHOT_PROMPT = """Classify intent as BILLING, SHIPPING, or TECHNICAL.
@@ -169,5 +215,7 @@ Q: "Package stuck in customs." -> SHIPPING
 Now classify (think briefly, then output label):
 Q: "{user_query}" ->"""
 ```
+
+> Native tool/function-calling declaration (`get_order_status`) was moved to [05 — Agents, ReAct, Multi-Agent Swarms & MCP](05_agents_react_multiagent_and_mcp.md) where it fits. For Google Gemini-specific `google.genai` syntax, see `repo2/gemini/`.
 
 </details>

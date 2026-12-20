@@ -208,11 +208,10 @@ bow_df.select("id", "bow_features").show(truncate=False)
 
 #### Mathematical Formulation
 * **Term Frequency ($TF$)**: Ratio of term frequency in document $d$:
-  $$TF(t, d) = rac{	ext{count}(t, d)}{\sum_{t' \in d} 	ext{count}(t', d)}$$
+  $$TF(t, d) = \frac{\text{count}(t, d)}{\sum_{t' \in d} \text{count}(t', d)}$$
 * **Inverse Document Frequency ($IDF$)**: Logarithmic inverse document frequency across corpus $D$:
-  $$IDF(t, D) = \log\left(rac{|D| + 1}{DF(t, D) + 1}
-ight)$$
-* **$TF	ext{-}IDF$**: Product $TF(t, d) 	imes IDF(t, D)$. Rare, highly informative technical terms 
+  $$IDF(t, D) = \log\left(\frac{|D| + 1}{DF(t, D) + 1}\right)$$
+* **$TF\text{-}IDF$**: Product $TF(t, d) 	imes IDF(t, D)$. Rare, highly informative technical terms 
   receive large weights; ubiquitous terms receive weights near zero.
 
 #### Production PySpark Syntax

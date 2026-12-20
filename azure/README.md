@@ -3,6 +3,7 @@
 Architecture notes, engine internals, and certification prep across Azure & Microsoft data services.
 
 - **Start Here**: [`azure_high_level_architecture.md`](azure_high_level_architecture.md) — standalone visual map of ADF, ADLS/OneLake, Databricks, Fabric, Azure SQL DB, DevOps, mechanisms, and roles.
+- **Enterprise AI Platform**: [`azure_ai_foundry_architecture.md`](azure_ai_foundry_architecture.md) — 6-layer Microsoft Foundry map, Hub vs. Project, Agent Service, AI Search, APIM & security checklist.
 
 | Track | Focus | Status |
 | :--- | :--- | :--- |

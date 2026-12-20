@@ -190,3 +190,26 @@ if __name__ == "__main__":
 ```
 
 </details>
+
+<details>
+<summary><strong>Extra Syntax (Moved from 03): Native SDK Tool / Function Calling Declaration</strong></summary>
+
+Pass a typed Python function with a docstring straight to an LLM SDK (`tools=[...]`) when the model should inspect live APIs or databases automatically. (Example below shows Google Gemini `google-genai` SDK; guard side-effecting tools with validation and timeouts.)
+
+```python
+def get_order_status(order_id: str) -> dict:
+    """Returns shipping status for an order ID."""
+    return {"order_id": order_id, "status": "shipped", "eta_days": 2}
+
+resp = client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents="Where is order ORD-2026-1001?",
+    config=types.GenerateContentConfig(
+        tools=[get_order_status],
+        temperature=0.0,
+    ),
+)
+print(resp.text)
+```
+
+</details>

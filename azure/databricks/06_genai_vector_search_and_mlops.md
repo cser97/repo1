@@ -1658,7 +1658,7 @@ new ISP subnet ranges). Concept drift occurs when the statistical relationship b
 
 ### 6.1 Feature Distribution Drift (Population Stability Index - PSI)
 
-$$PSI = \sum \left( (Actual\% - Expected\%) 	imes \ln\left(rac{Actual\%}{Expected\%}
+$$PSI = \sum \left( (Actual\% - Expected\%) 	imes \ln\left(\frac{Actual\%}{Expected\%}
 ight) 
 ight)$$
 

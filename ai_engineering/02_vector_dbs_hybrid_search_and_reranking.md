@@ -2,66 +2,68 @@
 
 Visual-first guide to finding the right chunks fast at scale: picking a vector index, avoiding the filter-starvation trap, and combining keyword + meaning search with re-ranking.
 
+> **Production Reality Check (Read First):** You **never hand-code** Flat/IVFFlat/HNSW graphs, BM25 loops, or RRF math in real production. Just like SQL auto-manages B-Trees after you choose an index, managed databases (**Azure AI Search, Qdrant, Pinecone, Chroma, Elasticsearch, Azure SQL `DiskANN`**) **automatically** store chunks + vectors, build the index, and run hybrid search via config flags. The Python snippets below are mostly **to understand what happens under the hood** (except DB insert/`where` queries and Re-Ranker calls, which are real prod patterns).
+
 ---
 
-## 1. Vector Index Algorithms (Exact vs Approximate)
+## 1. What a Vector DB Index Does (Exact vs Shortcut Map)
 
-Once you save millions of document chunks as vectors, finding the closest match to a user's question by checking **every single vector** (like a SQL full-table scan) takes seconds — far too slow for a live chat app. A **vector index** works like a shortcut map that trades a tiny bit of accuracy (**98–99% match instead of 100%**) so the database can jump straight to the right neighborhood in milliseconds. The flow below shows which shortcut index to pick based on how many vectors you have and how much RAM you can spend.
-
-```mermaid
-flowchart TD
-    N(["Dataset Size & Latency Need"])
-    N -->|"Small (< 100k vectors)"| FLAT["Flat Exact Search<br/>(100% recall; scans every row)"]
-    N -->|"Large, RAM-constrained"| IVF["IVFFlat (Cluster buckets)<br/>(Searches nearest clusters only)"]
-    N -->|"Millions, ms latency (default)"| HNSW["HNSW Graph Index<br/>(Fast recall; high RAM footprint)"]
-    HNSW --> QUANT["Quantization (PQ / SQ8 / BQ)<br/>(Compresses vectors 4x-32x)"]
-```
-
-**Why this matters in production:** Think of **Flat** as reading every book in the library, **IVFFlat** as grouping books into shelf aisles and checking only the closest 2–3 aisles, and **HNSW** as a fast web of shortcuts jumping directly between similar books. **HNSW** wins on speed, but holding all those shortcut links plus full 32-bit float numbers inside **RAM** makes cloud bills explode — so teams apply **quantization** (rounding each number down to 16-bit, 8-bit, or 1-bit) to shrink memory 4×–32× while keeping search quality almost identical.
-
-### HNSW Multi-Layer Express Traversal
+In `01`, you turned every chunk into a list of numbers (**vectors**). Checking *every* vector one-by-one is like reading every book in a library — fine for 5,000 chunks, way too slow for 5 million. A **vector index** builds a shortcut map so search jumps straight to the closest neighborhood in milliseconds (**98–99% accurate instead of 100%**).
 
 ```mermaid
 flowchart TD
-    L2["Layer 2 (Express Runway)<br/>Sparse long-range hops: Node A -> Node F"] --> L1["Layer 1 (Regional Hops)<br/>Medium links: Node A -> C -> F"]
-    L1 --> L0["Layer 0 (Dense Ground Graph)<br/>Final neighbors: A -> B -> C -> D -> F"]
+    N(["How many vectors do you have?"])
+    N -->|"Small (< 100k vectors)"| FLAT["Flat Exact Search<br/>(Checks every row; 100% accurate)"]
+    N -->|"Large, tight RAM budget"| IVF["IVFFlat (Bucket / Aisle Groups)<br/>(Checks nearest buckets only)"]
+    N -->|"Millions, fast ms latency (default)"| HNSW["HNSW Shortcut Map<br/>(Fastest; uses more RAM)"]
+    HNSW --> QUANT["Quantization (shrink decimals)<br/>(4x-32x less RAM)"]
 ```
 
-**Why this matters in production:** Searching starts on the sparse top runway to cross millions of vectors in a few giant leaps, then drops down to the dense bottom layer to lock in exact neighbors in `O(log N)` (<5–10ms). Those extra edge links add **~30–35% RAM overhead** on top of the raw vectors.
+**Simple analogy:** **Flat** = read every book · **IVFFlat** = check only the 2–3 closest library aisles · **HNSW** = use a fast web of shortcuts jumping directly between similar books. **Quantization** just rounds big 32-bit decimals down to 8-bit or 1-bit so HNSW fits in RAM without blowing up your cloud bill.
+
+### How HNSW Jumps Fast (Highway → City Road → Street)
+
+```mermaid
+flowchart TD
+    L2["Top Layer (Highway)<br/>Huge jumps across millions of vectors"] --> L1["Middle Layer (City Roads)<br/>Narrow down to the right area"]
+    L1 --> L0["Bottom Layer (Local Street)<br/>Check exact neighbor chunks"]
+```
+
+**Why it matters:** You cross millions of chunks in a few big hops instead of checking every row — returning matches in **<10ms**. The only price is **~30–35% extra RAM** to store those shortcut links.
 
 ---
 
 ## 2. Pre-Filtering vs Post-Filtering Trap
 
-Real enterprise searches rarely search the *entire* database — users almost always add a metadata filter like `InStock = 1`, `tenant_id = 'acme'`, or `year = 2026`. When you ask a vector database for the **top 10 matches** plus a filter, the *order* in which it applies those two steps decides whether you get 10 good results or almost none. The diagram below contrasts the broken default approach against the safe order.
+Real apps rarely search *everything* — you almost always filter first (e.g., `InStock = 1` or `tenant_id = 'acme'`). Asking for the **top 10 matches** with a filter gives totally different results depending on *when* the database filters.
 
 ```mermaid
 flowchart TD
     Q(["Top 10 search + WHERE InStock = 1"])
-    Q -->|"Post-Filter (TRAP!)"| POST["1. Grab Top 10 vectors first<br/>2. Drop out-of-stock -> 2 rows left!"]
-    Q -->|"Pre-Filter (Safe)"| PRE["1. Filter InStock = 1 first<br/>2. Search valid vectors -> 10 rows!"]
+    Q -->|"Post-Filter (TRAP!)"| POST["1. Grab Top 10 vectors first<br/>2. Toss out-of-stock -> 2 rows left!"]
+    Q -->|"Pre-Filter (Safe)"| PRE["1. Keep InStock = 1 rows first<br/>2. Search valid vectors -> 10 rows!"]
 ```
 
-**Why this matters in production:** **Post-filtering** causes **filter starvation** — if 80% of your catalog is out of stock or belongs to another customer tenant, throwing away matches *after* picking the top 10 leaves the user staring at 2 results (or an empty screen) even though thousands of valid matches exist. The subtle trade-off is that pure **pre-filtering** on super-rare filters can slow down graph indexes like HNSW because the shortcut paths get broken up, so production DBs often combine filtered graph traversal with **oversampling** (fetching top 100 first) before returning the final 10.
+**Simple analogy:** Imagine grabbing the 10 nearest books *first*, then throwing out 8 because they're checked out — you walk away with 2 books even though 500 available ones exist (**filter starvation**). **Pre-filtering** checks availability *first* so you actually get 10 usable results (and when a filter is super rare, DBs **oversample** — grab top 100 first — so HNSW shortcuts stay fast).
 
 ---
 
 ## 3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking
 
-If a user types an exact error code like `ERR-9021 replica lag`, meaning-only vector search might return generic "database slowdown" docs while keyword-only search misses paraphrases like "follower node falling behind." Neither signal alone is reliable enough for production enterprise docs. The pipeline below runs **both** searches in parallel, merges their ranked lists fairly, and then applies a smarter second-pass reader before calling the LLM.
+Meaning search misses exact codes like `ERR-9021`, while keyword search misses paraphrases like *"worker lagging behind."* Production RAG runs **both**, merges their rankings fairly (**RRF**), then uses a smarter second reader (**Re-Ranker**) before calling the LLM.
 
 ```mermaid
 flowchart TD
     Q(["User Query: 'ERR-9021 replica lag'"])
     Q -->|"Exact code match"| BM25["Sparse BM25 Search (Top 50)"]
     Q -->|"Meaning match"| DENSE["Dense Vector Search (Top 50)"]
-    BM25 --> RRF{{"Reciprocal Rank Fusion (RRF, k=60)<br/>Merges both ranked lists"}}
+    BM25 --> RRF{{"RRF Merge (k=60)<br/>Combines rank positions"}}
     DENSE --> RRF
-    RRF -->|"Top 20 candidates"| RR["Cross-Encoder Re-Ranker<br/>(Reads query + chunk together!)"]
-    RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM Context"])
+    RRF -->|"Top 20 candidates"| RR["Cross-Encoder Re-Ranker<br/>(Reads query + chunk together)"]
+    RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM"])
 ```
 
-**Why this matters in production:** Think of this as a **funnel**: fast, cheap searches narrow 10 million chunks down to 50, **RRF** combines them using **rank position** (so it never cares that BM25 scores run `0–25` while Cosine runs `0–1`), and the slow **Cross-Encoder** only reads the **top 20** candidates deeply. Feeding the LLM 3–5 re-ranked gems instead of 20 noisy chunks doesn't just cut token cost — it actively *improves* answer accuracy by removing distracting near-misses.
+**Simple analogy:** Think of a **hiring funnel** — fast scanners pull 50 resumes each, **RRF** combines both lists by **rank order** (so BM25's `0–25` score and Cosine's `0–1` score never clash), and the slower **Re-Ranker** carefully interviews only the top 20. Sending the top 3–5 gems to the LLM cuts token cost *and* stops noisy chunks from confusing the answer.
 
 ---
 
@@ -100,104 +102,83 @@ Example for **1,000,000 vectors × 1,536 dims**:
 </details>
 
 <details>
-<summary><strong>Inline Code & Syntax: Embeddings, Cosine, FAISS & Chroma (from repo2/ai/02)</strong></summary>
+<summary><strong>Syntax 1: Vector Index with FAISS (Flat Exact vs HNSW Shortcut)</strong></summary>
 
-Follow the retrieval sequence: embed each chunk and store its vector, embed the user's query with the same model, then compare the query vector with the stored chunk vectors. For larger collections, use an index such as FAISS or Chroma instead of comparing every vector. The input chunks come from [01 — Ingestion & Chunking](01_ingestion_and_chunking.md); hybrid ranking follows in [03 — Hybrid Search](03_hybrid_search.md).
-
-#### 1. Embed Documents and Query (`T3`)
-
-Use the same embedding model for indexed chunks and incoming queries so their vectors share a compatible space. Keep each vector associated with its source chunk ID and metadata.
-
-```python
-import numpy as np
-from google import genai
-
-client = genai.Client()
-model = "text-embedding-004"
-chunk_texts = [
-    "Returns are accepted within 14 days.",
-    "Orders ship within three business days.",
-]
-chunk_ids = ["c1", "c2"]
-query = "What is the return window?"
-
-doc_response = client.models.embed_content(model=model, contents=chunk_texts)
-doc_vectors = np.asarray(
-    [item.values for item in doc_response.embeddings],
-    dtype=np.float32,
-)
-
-query_response = client.models.embed_content(model=model, contents=[query])
-query_vector = np.asarray(query_response.embeddings[0].values, dtype=np.float32)
-```
-
-#### 2. Compare the Query with Chunk Vectors (`T3`)
-
-Cosine similarity ranks stored chunk vectors against the embedded user query. This direct scan is useful for small collections and as a baseline before adding an index.
-
-```python
-def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
-    denom = np.linalg.norm(a) * np.linalg.norm(b)
-    return float(np.dot(a, b) / denom) if denom > 0 else 0.0
-
-scores = np.asarray(
-    [cosine_similarity(query_vector, vector) for vector in doc_vectors]
-)
-top_ids = np.argsort(scores)[::-1][:5]
-top_chunks = [(chunk_ids[i], float(scores[i])) for i in top_ids]
-```
-
-#### 3. FAISS Vector Index (`T4`)
-
-For larger collections, FAISS searches an approximate HNSW index instead of scanning all vectors. This example normalizes the document and query vectors; with normalized vectors, L2 distance and cosine similarity produce the same nearest-neighbor ordering. FAISS returns L2 distances, so smaller scores are better.
+Continues directly from `doc_vecs` and `query_vec` created in [01 — Syntax 5](01_ingestion_chunking_and_embeddings.md). Using L2-normalized vectors lets inner product (`IndexFlatIP`) equal Cosine Similarity.
 
 ```python
 import faiss
+import numpy as np
 
-index_vectors = doc_vectors.copy()
-faiss.normalize_L2(index_vectors)
-query_for_index = query_vector.reshape(1, -1).copy()
-faiss.normalize_L2(query_for_index)
+# Input: float32 L2-normalized vectors from file 01 (shape: N x dim)
+doc_vecs = np.asarray(doc_vecs, dtype=np.float32).copy()
+query_vec = np.asarray(query_vec, dtype=np.float32).reshape(1, -1).copy()
+faiss.normalize_L2(doc_vecs)
+faiss.normalize_L2(query_vec)
 
-index = faiss.IndexHNSWFlat(index_vectors.shape[1], 32)
-index.add(index_vectors)
-distances, ids = index.search(query_for_index, k=5)
+dim = doc_vecs.shape[1]
+
+# Option A: Exact search (< 100k vectors, 100% recall)
+flat = faiss.IndexFlatIP(dim)
+flat.add(doc_vecs)
+flat_scores, flat_ids = flat.search(query_vec, k=5)
+
+# Option B: Fast HNSW shortcut map (millions of vectors, ~98-99% recall)
+hnsw = faiss.IndexHNSWFlat(dim, 32, faiss.METRIC_INNER_PRODUCT)
+hnsw.hnsw.efConstruction = 100  # higher = better index quality, slower build
+hnsw.hnsw.efSearch = 64         # higher = better recall, slightly slower query
+hnsw.add(doc_vecs)
+hnsw_scores, hnsw_ids = hnsw.search(query_vec, k=5)
 ```
 
-#### 4. Chroma Managed Embeddings and Search (`T4`)
-
-This alternative uses Chroma's configured default embedding function to embed both stored documents and query text. If you configure a different embedding function, use it for both sides; do not mix these vectors with the Gemini vectors above.
-
-```python
-import chromadb
-
-chroma = chromadb.PersistentClient(path="./chroma_db")
-col = chroma.get_or_create_collection(
-    "docs",
-    metadata={"hnsw:space": "cosine"},
-)
-col.add(
-    ids=["c1"],
-    documents=["Return within 14 days."],
-    metadatas=[{"dept": "support"}],
-)
-hits = col.query(
-    query_texts=["return window"],
-    n_results=3,
-    where={"dept": "support"},
-)
-```
+> Save/load an index with `faiss.write_index(hnsw, "chunks.index")` and `faiss.read_index("chunks.index")`.
 
 </details>
 
 <details>
-<summary><strong>Inline Code & Syntax: BM25 & Reciprocal Rank Fusion (from repo2/ai/03)</strong></summary>
+<summary><strong>Syntax 2: Vector DB Storage & Pre-Filtering (ChromaDB)</strong></summary>
 
-Search the chunks and vector index created in [01 — Ingestion & Chunking](01_ingestion_and_chunking.md) and [02 — Embeddings & Vector Indexes](02_embeddings_and_vector_indexes.md). Dense search finds semantic matches; BM25 favors exact terms such as product codes and IDs. Reciprocal Rank Fusion combines both ranked result sets without comparing their incompatible raw scores.
+Store chunk text + metadata together so the DB filters *before* picking your top matches (avoiding the post-filter starvation trap).
 
-#### BM25 + Dense Search + Reciprocal Rank Fusion (RRF)
+```python
+import chromadb
 
-`bm25_search` computes inverse document frequency and length-normalized term-frequency scores. `rrf_merge` combines the BM25 and dense result rankings, rewarding chunks that appear near the top of either list.
+client = chromadb.PersistentClient(path="./chroma_db")
+col = client.get_or_create_collection(
+    name="docs",
+    metadata={"hnsw:space": "cosine"},
+)
+
+# 1. Insert chunks with filterable metadata (uses Chroma's default embedder here)
+col.add(
+    ids=["c1", "c2"],
+    documents=[
+        "Returns are accepted within 14 days.",
+        "Enterprise SLA covers 99.9% uptime.",
+    ],
+    metadatas=[
+        {"dept": "support", "in_stock": True},
+        {"dept": "sales", "in_stock": False},
+    ],
+)
+
+# 2. Query with a metadata pre-filter (`where` restricts valid rows)
+hits = col.query(
+    query_texts=["What is the return window?"],
+    n_results=3,
+    where={"$and": [{"dept": "support"}, {"in_stock": True}]},
+)
+print(hits["ids"][0], hits["documents"][0])
+```
+
+> Do **not** mix Chroma's default vectors with vectors from another embedding model — pass `embeddings=[...]` consistently if using your own model.
+
+</details>
+
+<details>
+<summary><strong>Syntax 3: Sparse Keyword Search (BM25)</strong></summary>
+
+BM25 ranks chunks by exact word overlap — catching product SKUs, error codes (`ERR-9021`), and acronyms that meaning-only vectors miss.
 
 ```python
 import math
@@ -205,15 +186,16 @@ import re
 from typing import Dict, List
 
 def tokenize(text: str) -> List[str]:
-    return re.findall(r"\b[a-z0-9]+\b", text.lower())
+    return re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text.lower())  # keeps err-9021 intact
 
-def bm25_search(query: str, chunks: List[Dict], k1: float = 1.5, b: float = 0.75):
+def bm25_search(query: str, chunks: List[Dict], k1: float = 1.5, b: float = 0.75) -> List[Dict]:
     docs = [tokenize(c["text"]) for c in chunks]
     avg_len = sum(len(d) for d in docs) / max(len(docs), 1)
     df = {}
     for d in docs:
-        for t in set(d):
-            df[t] = df.get(t, 0) + 1
+        for term in set(d):
+            df[term] = df.get(term, 0) + 1
+
     scores = [0.0] * len(chunks)
     for term in tokenize(query):
         if term not in df:
@@ -224,29 +206,72 @@ def bm25_search(query: str, chunks: List[Dict], k1: float = 1.5, b: float = 0.75
             if tf:
                 denom = tf + k1 * (1.0 - b + b * (len(d) / avg_len))
                 scores[i] += idf * (tf * (k1 + 1.0) / denom)
-    return sorted(
-        [{**c, "bm25_score": round(scores[i], 4)} for i, c in enumerate(chunks)],
-        key=lambda x: x["bm25_score"],
-        reverse=True,
-    )
+
+    ranked = [{**c, "bm25_score": round(scores[i], 4)} for i, c in enumerate(chunks)]
+    return sorted(ranked, key=lambda x: x["bm25_score"], reverse=True)
+```
+
+> In production, use the **BM25** engine built into Elasticsearch, OpenSearch, Azure AI Search, Qdrant, or Postgres FTS instead of looping in Python.
+
+</details>
+
+<details>
+<summary><strong>Syntax 4: Reciprocal Rank Fusion (RRF) — Merge Dense + BM25</strong></summary>
+
+RRF merges two ranked lists using **rank position** (`1, 2, 3...`), so BM25's unbounded scores and Cosine's `0–1` scores never distort each other.
+
+```python
+from typing import Dict, List
 
 def rrf_merge(
     bm25_hits: List[Dict],
     dense_hits: List[Dict],
     k: int = 60,
-    top_k: int = 5,
-):
+    top_k: int = 20,
+) -> List[Dict]:
     scores, lookup = {}, {}
-    for rank, h in enumerate(bm25_hits, start=1):
-        cid = h["chunk_id"]
-        scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
-        lookup[cid] = h
-    for rank, h in enumerate(dense_hits, start=1):
-        cid = h["chunk_id"]
-        scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
-        lookup[cid] = lookup.get(cid, h)
+    for hits in (bm25_hits, dense_hits):
+        for rank, h in enumerate(hits, start=1):
+            cid = h["chunk_id"]
+            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+            lookup.setdefault(cid, h)
+
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
-    return [{**lookup[cid], "rrf_score": round(s, 5)} for cid, s in ranked]
+    return [{**lookup[cid], "rrf_score": round(score, 5)} for cid, score in ranked]
+
+# Example wiring (from Syntax 1 + Syntax 3)
+bm25_hits = bm25_search("ERR-9021 replica lag", chunks)[:50]
+dense_hits = [chunks[i] for i in hnsw_ids[0] if i >= 0]  # Top-50 from FAISS
+top_20_candidates = rrf_merge(bm25_hits, dense_hits, k=60, top_k=20)
 ```
+
+> A chunk appearing near the top of **both** lists gets two `1 / (60 + rank)` boosts and rises straight to #1.
+
+</details>
+
+<details>
+<summary><strong>Syntax 5: Cross-Encoder Re-Ranking (sentence-transformers)</strong></summary>
+
+Run the slower, smarter Cross-Encoder **only on the Top-20 RRF candidates** — it reads `(query, chunk)` *together* to pick the best 3–5 chunks for the LLM.
+
+```python
+from sentence_transformers import CrossEncoder
+
+# Free local vendor-neutral model (swap for a hosted re-ranker API in prod if desired)
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+
+query = "ERR-9021 replica lag"
+pairs = [(query, c["text"]) for c in top_20_candidates]
+scores = reranker.predict(pairs)
+
+reranked = sorted(
+    [{**c, "rerank_score": round(float(s), 4)} for c, s in zip(top_20_candidates, scores)],
+    key=lambda x: x["rerank_score"],
+    reverse=True,
+)
+top_5_for_llm = reranked[:5]
+```
+
+> Never run a Cross-Encoder over 100k chunks — use fast bi-encoder/BM25 first to cut down to **Top-20**, then re-rank to **Top-5**. Next step: [03 — Prompts, Structured JSON & Production RAG](03_prompts_structured_outputs_and_rag.md).
 
 </details>

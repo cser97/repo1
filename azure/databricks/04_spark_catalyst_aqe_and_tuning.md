@@ -419,7 +419,7 @@ The default configuration `spark.sql.shuffle.partitions = 200` is rarely optimal
 * On multi-terabyte datasets, 200 partitions causes executor Out-Of-Memory (OOM) 
   and massive disk spilling.
 
-$$	ext{Optimal Partitions} = rac{	ext{Shuffle Stage Input Volume}}{	ext{Target Partition Size (100MB – 200MB)}}$$
+$$\text{Optimal Partitions} = \frac{\text{Shuffle Stage Input Volume}}{\text{Target Partition Size (100MB – 200MB)}}$$
 
 * **Target Partition Size:** Aim for **100 MB to 200 MB** per shuffle partition.
 * **Cluster Core Alignment:** Set partition count to **2x – 3x the total cluster 

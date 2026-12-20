@@ -73,6 +73,9 @@ flowchart TD
 - **`UploadFile` (`SpooledTemporaryFile`)**: Spills large uploads (`>1 MB`) to disk instead of blowing container RAM (OOM).
 - **`asyncio.Semaphore(limit)`**: Bounds concurrent GPU/LLM calls to apply backpressure during spikes.
 - **Dual Health Probes**: `/health` (**Liveness** — restart dead process) vs `/ready` (**Readiness** — hold traffic until models/DB finish warming).
+- **Separate Request / DB / Response Models**: Never reuse one Pydantic class for input, storage, and output (stops mass-assignment & secret field leaks).
+- **`BackgroundTasks` vs Queue (Celery / Service Bus)**: In-process `BackgroundTasks` dies on container restart/scale — use a durable queue for critical ingestion, billing, or eval jobs.
+- **OWASP `BOLA` Check & `N+1` Trap**: A valid JWT only proves *who* called, not *which row* they own — always verify `owner_id == current_user.id` in queries; eager-load joins to avoid N+1 DB loops.
 - **HTTP Verbs**: `GET` (read), `POST` (create/action), `PUT` (full replace), `PATCH` (partial update), `DELETE` (remove).
 
 </details>

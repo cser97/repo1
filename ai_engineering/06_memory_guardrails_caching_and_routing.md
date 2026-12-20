@@ -133,7 +133,7 @@ def lookup_semantic_cache(query_vec: np.ndarray, entries: list[dict], threshold:
 
 #### 4. Exponential Backoff + Jitter for `429` Rate Limits
 
-Burst traffic against LLM APIs frequently triggers HTTP `429` rate-limit errors, and retrying immediately in a tight loop only amplifies throttling. `call_with_backoff` wraps the API call in a bounded retry loop that sleeps `base_delay * 2**attempt` plus small random jitter so concurrent callers spread out their retries. Note that the `if` condition only re-raises non-`429` errors on the last attempt here, so check your own error-classification rule before using it in production.
+Burst traffic against LLM APIs frequently triggers HTTP `429` rate-limit errors, and retrying immediately in a tight loop only amplifies throttling. `call_with_backoff` wraps the API call in a bounded retry loop that sleeps `base_delay * 2**attempt` plus small random jitter so concurrent callers spread out their retries. Note that non-`429` errors fail fast immediately, and the final `429` re-raises instead of silently returning `None`.
 
 ```python
 import random
@@ -144,7 +144,7 @@ def call_with_backoff(fn, max_retries: int = 4, base_delay: float = 0.5):
         try:
             return fn()
         except Exception as e:
-            if "429" not in str(e) and attempt == max_retries - 1:
+            if "429" not in str(e) or attempt == max_retries - 1:
                 raise
             delay = base_delay * (2 ** attempt) + random.uniform(0, 0.25)
             time.sleep(delay)

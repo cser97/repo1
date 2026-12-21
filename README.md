@@ -9,6 +9,7 @@ Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, an
 | Folder | Focus | Status |
 | :--- | :--- | :--- |
 | [`azure/`](azure/README.md) | Azure Databricks, Microsoft Fabric, ADF, Azure DevOps, Azure SQL (DP-800), Azure Functions & **AI Foundry** | Ready |
+| [`ai_agents/`](ai_agents/README.md) | Practical real-world AI Agents: IDE/coding agents (Copilot, Antigravity, Claude Code), Rules/Skills/MCP/Subagents, Databricks/SQL MCP use cases & dedicated news log | Ready (2 guides + news log) |
 | [`ai_engineering/`](ai_engineering/README.md) | Vendor-neutral LLM internals, RAG, hybrid search, ReAct/multi-agent, MCP/A2A, context engineering, evals & ACL/freshness | Ready (10 guides `00–09` + inline syntax) |
 | [`apis/`](apis/README.md) | REST/FastAPI hosting, OAuth2/OIDC, cursor pagination, webhooks, 429 fallbacks, SSE | Ready (5 visual guides) |
 | [`python/`](python/README.md) | Core syntax, control flow, concurrency, regex, Pandas & distributed NLP | Ready (5 syntax guides) |

@@ -1,6 +1,6 @@
 # Visual Architecture Flows & Enterprise Notes
 
-Central hub for **short visual flows (HTML/SVG diagrams)**, engine internals, and concise architecture references (no long theory essays; basic Python/SQL syntax lives in `repo2`).
+Central hub for **short visual flows (HTML/SVG/Mermaid diagrams), engine internals, concepts, and copy-pasteable syntaxes** (including `python/`, `sql/`, `azure/`, `ai_engineering/`, `ai_agents/`, and `apis/`). `repo2` holds `agents/`, `devops/`, `gemini/`, and `voice_companion_agent/`.
 
 - **Visual Standard**: Powered by [`.agents/skills/mermaid-visual-learning/SKILL.md`](.agents/skills/mermaid-visual-learning/SKILL.md) (see [`mermaid_visuals_showcase.md`](mermaid_visuals_showcase.md) for all 18 supported diagram types) and [`.agents/skills/shivam-svg-graphics/SKILL.md`](.agents/skills/shivam-svg-graphics/SKILL.md).
 

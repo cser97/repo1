@@ -37,7 +37,7 @@ sequenceDiagram
     LLM-->>API: Streamed answer
 ```
 
-**Why this matters in production:** Tracking **dependency spans** lets you pinpoint bottlenecks in seconds (e.g., `Vector DB = 120ms` vs `LLM = 1,250ms` tells you prompt size or model choice is the problem — tuning the database won't help). For AI apps, attach custom attributes like `model`, `prompt_tokens`, `completion_tokens`, and `cache_hit` to each span.
+**Why this matters in production:** Tracking **dependency spans** lets you pinpoint bottlenecks in seconds (e.g., `Vector DB = 120ms` vs `LLM = 1,250ms` tells you prompt size or model choice is the problem — tuning the database won't help). Start triage in the **Performance** tab (sort slowest endpoints) and **Failures** tab (exception stack traces); if App Service / SQL CPU & memory stay pegged alongside slow response times, compare **Scale Up** (bigger SKU) vs **Scale Out** (more instances). For AI apps, attach custom attributes like `model`, `prompt_tokens`, `completion_tokens`, and `cache_hit` to each span.
 
 ---
 

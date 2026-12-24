@@ -365,4 +365,154 @@ Connects named icons inside a boundary group using explicit sides (`:R`, `:L`, `
 
 ---
 
+# Part 2: Spatial Layout Patterns (Compact Flow Shapes)
+
+Use these layout archetypes (distilled from `tools/Visual_Patterns_Dictionary.md`) when a plain flowchart gets too wide, skinny, or tangled.
+
+## 19. 2×2 S-Shape (`block-beta columns 3`) — Compact 4-Step Flow
+
+**Best for:** folding a 4-step linear pipeline into two neat rows so text stays large and readable.
+
+```mermaid
+block-beta
+    columns 3
+    S1(["1. Start"]) space S2["2. Check"]
+    space space space
+    S4["4. Done"] space S3["3. Process"]
+
+    S1 -- "Forward" --> S2
+    S2 -- "Proceed" --> S3
+    S3 -- "Deliver" --> S4
+```
+
+Reverse the bottom row (`S4` left, `S3` right) so arrows snake in a true S-shape instead of crisscrossing.
+
+---
+
+## 20. Lateral Decision Split (`curve: 'stepAfter'`) — Clean Side Exits
+
+**Best for:** yes/no branching where branches leave cleanly from the left/right edges instead of crowded diagonal bottom arrows.
+
+```mermaid
+%%{init: {'flowchart': {'curve': 'stepAfter'}}}%%
+flowchart TD
+    Q{"Meets criteria?"}
+    NO["Fallback Action"]
+    YES["Primary Action"]
+
+    Q -->|"No"| NO
+    Q -->|"Yes"| YES
+```
+
+---
+
+## 21. Validation Loop & Quarantine Sink — Quality Gate
+
+**Best for:** dead-letter queues, retry/repair flows, and data quality gates.
+
+```mermaid
+flowchart LR
+    RAW["Input"] --> GATE{"Valid?"}
+    GATE -->|"Pass"| CLEAN["Approved Output"]
+    GATE -->|"Fail"| QUAR["Quarantine"]
+    QUAR -.->|"Fix"| REPAIR["Repair"]
+    REPAIR -.->|"Resubmit"| RAW
+```
+
+---
+
+## 22. Cause → Mechanism → Fix — Troubleshooting Trio
+
+**Best for:** post-mortems, runbooks, and anti-pattern notes in strictly 3 boxes.
+
+```mermaid
+flowchart LR
+    SYM["Observed Symptom"] --> CAUSE["Root Cause"] --> FIX["Resolution"]
+```
+
+---
+
+## 23. Hourglass Funnel & Disperse — Many-to-One-to-Many
+
+**Best for:** multiple inputs converging into one shared engine, then fanning out to several outputs.
+
+```mermaid
+flowchart TB
+    subgraph IN ["1. Intake"]
+        direction LR
+        A["Stream A"]
+        B["Batch B"]
+        C["Event C"]
+    end
+    CORE{{"Central Engine"}}
+    subgraph OUT ["2. Targets"]
+        direction LR
+        T1["Analytics"]
+        T2["Archive"]
+        T3["API Cache"]
+    end
+    A & B & C --> CORE
+    CORE --> T1 & T2 & T3
+```
+
+---
+
+## 24. Parallel Fan-Out & Convergence — Split-Apply-Merge
+
+**Best for:** one dispatcher splitting work across parallel lanes and recombining into a single output.
+
+```mermaid
+flowchart TB
+    SRC["Incoming Item"] --> DISP{{"Dispatcher"}}
+    subgraph LANES ["Parallel Lanes"]
+        direction LR
+        L1["Lane A"]
+        L2["Lane B"]
+        L3["Lane C"]
+    end
+    COLL["Collector"] --> SINK["Unified Output"]
+    DISP --> L1 & L2 & L3
+    L1 & L2 & L3 --> COLL
+```
+
+---
+
+## 25. Boundary Gateway & Enclave — Protected Zone
+
+**Best for:** firewalls, private endpoints, or inspection gates shielding an internal zone.
+
+```mermaid
+flowchart TB
+    EXT["External Caller"] --> GATE{{"Boundary Gate"}}
+    subgraph ZONE ["Protected Zone"]
+        direction LR
+        FRONT["Front Interface"] --> CORE["Internal Core"]
+    end
+    GATE -->|"Verified"| ZONE
+```
+
+---
+
+## 26. Active-Standby Redundancy — Mirrored Failover Pair
+
+**Best for:** high-availability pairs sharing synchronized state.
+
+```mermaid
+flowchart TD
+    R{{"Traffic Dispatcher"}}
+    subgraph PAIR [" "]
+        direction LR
+        ACT["Unit A (Active)"]
+        STB["Unit B (Standby)"]
+    end
+    STATE[("Shared State")]
+    R ==>|"Active"| ACT
+    R -.->|"Failover"| STB
+    ACT <-->|"Sync"| STB
+    ACT --> STATE
+    STB -.-> STATE
+```
+
+---
+
 *(Newer experimental types in `mermaid-js/mermaid` that may lag on some renderers: `packet-beta`, `kanban`, `treemap-beta`, `radar-beta`, `treeview`, `agentflow`, `ishikawa`, `eventmodeling`, and `zenuml`.)*

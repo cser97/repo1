@@ -61,3 +61,23 @@ flowchart TD
 | **Log Analytics** | `Log Analytics Contributor` | `Log Analytics Reader` (run KQL queries) |
 
 </details>
+
+<details>
+<summary><strong>Reference: Custom Role JSON &amp; Auditing Role Changes (AZ-104)</strong></summary>
+
+When built-in roles are too broad, create a minimal **custom RBAC role** in JSON:
+
+```json
+{
+  "Name": "Pipeline Support Operator",
+  "IsCustom": true,
+  "Actions": ["Microsoft.DataFactory/factories/pipelines/read", "Microsoft.DataFactory/factories/pipelineruns/query/action"],
+  "NotActions": ["Microsoft.DataFactory/factories/delete"],
+  "DataActions": [],
+  "AssignableScopes": ["/subscriptions/<sub-id>/resourceGroups/rg-data-prod"]
+}
+```
+
+- **Audit who changed access:** Check **Activity Log** filtered to `Write roleAssignments` / `Delete roleAssignments` (retained 90 days; export to Log Analytics for longer history).
+
+</details>

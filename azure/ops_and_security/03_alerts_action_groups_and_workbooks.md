@@ -47,4 +47,4 @@ flowchart TD
     DED --> DASH["Azure Workbook / Power BI<br/>(Daily SLA, latency & failure trends)"]
 ```
 
-**Why this matters in production:** Set up **Alert Processing Rules** for planned weekend patching so on-call doesn't wake up for expected restarts. Remember dashboards (**Workbooks** / Power BI) are for *trends and morning reviews*; **Action Groups** are for *things that need action right now*.
+**Why this matters in production:** Set up **Alert Processing Rules** for planned weekend patching so on-call doesn't wake up for expected restarts. Remember dashboards (**Workbooks** / Power BI) are for *trends and morning reviews*; **Action Groups** are for *things that need action right now* (and can also invoke an **Azure Function** for automated remediation or ticket enrichment). Share custom Azure Dashboards via **Dashboard RBAC** (`Reader` on the shared dashboard resource) instead of granting Subscription-level access.

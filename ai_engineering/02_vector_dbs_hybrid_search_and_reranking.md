@@ -6,7 +6,8 @@ Visual-first guide to finding the right chunks fast at scale: picking a vector i
 
 ---
 
-## 1. What a Vector DB Index Does (Exact vs Shortcut Map)
+<details>
+<summary><strong>1. What a Vector DB Index Does (Exact vs Shortcut Map)</strong></summary>
 
 In `01`, you turned every chunk into a list of numbers (**vectors**). Checking *every* vector one-by-one is like reading every book in a library — fine for 5,000 chunks, way too slow for 5 million. A **vector index** builds a shortcut map so search jumps straight to the closest neighborhood in milliseconds (**98–99% accurate instead of 100%**).
 
@@ -30,76 +31,6 @@ flowchart TD
 ```
 
 **Why it matters:** You cross millions of chunks in a few big hops instead of checking every row — returning matches in **<10ms**. The only price is **~30–35% extra RAM** to store those shortcut links.
-
----
-
-## 2. Pre-Filtering vs Post-Filtering Trap
-
-Real apps rarely search *everything* — you almost always filter first (e.g., `InStock = 1` or `tenant_id = 'acme'`). Asking for the **top 10 matches** with a filter gives totally different results depending on *when* the database filters.
-
-```mermaid
-flowchart TD
-    Q(["Top 10 search + WHERE InStock = 1"])
-    Q -->|"Post-Filter (TRAP!)"| POST["1. Grab Top 10 vectors first<br/>2. Toss out-of-stock -> 2 rows left!"]
-    Q -->|"Pre-Filter (Safe)"| PRE["1. Keep InStock = 1 rows first<br/>2. Search valid vectors -> 10 rows!"]
-```
-
-**Simple analogy:** Imagine grabbing the 10 nearest books *first*, then throwing out 8 because they're checked out — you walk away with 2 books even though 500 available ones exist (**filter starvation**). **Pre-filtering** checks availability *first* so you actually get 10 usable results (and when a filter is super rare, DBs **oversample** — grab top 100 first — so HNSW shortcuts stay fast).
-
----
-
-## 3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking
-
-Meaning search misses exact codes like `ERR-9021`, while keyword search misses paraphrases like *"worker lagging behind."* Production RAG runs **both**, merges their rankings fairly (**RRF**), then uses a smarter second reader (**Re-Ranker**) before calling the LLM.
-
-```mermaid
-flowchart TD
-    Q(["User Query: 'ERR-9021 replica lag'"])
-    Q -->|"Exact code match"| BM25["Sparse BM25 Search (Top 50)"]
-    Q -->|"Meaning match"| DENSE["Dense Vector Search (Top 50)"]
-    BM25 --> RRF{{"RRF Merge (k=60)<br/>Combines rank positions"}}
-    DENSE --> RRF
-    RRF -->|"Top 20 candidates"| RR["Cross-Encoder Re-Ranker<br/>(Reads query + chunk together)"]
-    RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM"])
-```
-
-**Simple analogy:** Think of a **hiring funnel** — fast scanners pull 50 resumes each, **RRF** combines both lists by **rank order** (so BM25's `0–25` score and Cosine's `0–1` score never clash), and the slower **Re-Ranker** carefully interviews only the top 20. Sending the top 3–5 gems to the LLM cuts token cost *and* stops noisy chunks from confusing the answer.
-
----
-
-<details>
-<summary><strong>Reference: Index Benchmarks, Vector RAM Sizing, RRF Math & Two-Stage Specs</strong></summary>
-
-#### Index Benchmark Matrix
-| Index Type | Query Latency | Recall | Build Time | RAM Footprint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Flat (Exact)** | `O(N)` slow at scale | **100%** | Instant | Low (vectors only) |
-| **IVFFlat** | `O(k × N/C)` | 90–95% | Medium (K-Means) | Medium (+ centroids) |
-| **HNSW** | `O(log N)` (<5ms) | **97–99.5%** | High (graph build) | High (+30–35% edges) |
-
-#### Quantization & Vector RAM Sizing
-Formula: `RAM (GB) = (N × D × BytesPerDim × 1.35) / 10^9` *(1.35 = HNSW edge overhead)*
-
-Example for **1,000,000 vectors × 1,536 dims**:
-| Quantization | Bytes / Dim | RAM Drop | Total HNSW RAM | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **FP32** (baseline) | `4.0` | 0% | `~7.7–8.0 GB` | Full precision |
-| **SQ8** (8-bit scalar) | `1.0` | **75%** | `~1.93 GB` | `<1%` recall loss (sweet spot) |
-| **PQ** (product codes) | `~0.5` | **85–90%** | `~0.9–1.2 GB` | Sub-vector centroid IDs |
-| **BQ** (1-bit binary) | `0.125` | **96.8%** | `~0.25 GB` | Hamming distance; huge scale |
-
-#### RRF & Two-Stage Retrieval Specs
-- **RRF formula**: `RRF(d) = 1 / (60 + rank_bm25(d)) + 1 / (60 + rank_dense(d))` (`k = 60` prevents rank-1 outliers from dominating).
-- **Stage 1 Bi-Encoder**: Independent `E(Query)`, `E(Chunk)` · `100,000+ cand/s` · `<20ms` · narrows to **Top-100**.
-- **Stage 2 Cross-Encoder**: Joint `[CLS] Query [SEP] Chunk` cross-attention · `50–200 cand/s` · `~50ms` · filters to **Top-5**.
-
-#### Phase 2 Production Traps
-- **Post-filter starvation**: Top-K then `WHERE tenant_id` yields 0 rows → use single-stage **filtered HNSW** / pre-filter.
-- **Unnormalized dot product**: Vector magnitude skews rankings toward long docs → L2-normalize all vectors.
-- **Model mixing poison**: Combining v2 and v3 1536d vectors in one index → tag with `model_id` and backfill on upgrades.
-- **HNSW tuning knobs**: Raise `efConstruction` for higher index recall (slower build); raise `efSearch` at query time for recall-vs-latency tuning.
-
-</details>
 
 <details>
 <summary><strong>Syntax 1: Vector Index with FAISS (Flat Exact vs HNSW Shortcut)</strong></summary>
@@ -134,6 +65,22 @@ hnsw_scores, hnsw_ids = hnsw.search(query_vec, k=5)
 > Save/load an index with `faiss.write_index(hnsw, "chunks.index")` and `faiss.read_index("chunks.index")`.
 
 </details>
+
+</details>
+
+<details>
+<summary><strong>2. Pre-Filtering vs Post-Filtering Trap</strong></summary>
+
+Real apps rarely search *everything* — you almost always filter first (e.g., `InStock = 1` or `tenant_id = 'acme'`). Asking for the **top 10 matches** with a filter gives totally different results depending on *when* the database filters.
+
+```mermaid
+flowchart TD
+    Q(["Top 10 search + WHERE InStock = 1"])
+    Q -->|"Post-Filter (TRAP!)"| POST["1. Grab Top 10 vectors first<br/>2. Toss out-of-stock -> 2 rows left!"]
+    Q -->|"Pre-Filter (Safe)"| PRE["1. Keep InStock = 1 rows first<br/>2. Search valid vectors -> 10 rows!"]
+```
+
+**Simple analogy:** Imagine grabbing the 10 nearest books *first*, then throwing out 8 because they're checked out — you walk away with 2 books even though 500 available ones exist (**filter starvation**). **Pre-filtering** checks availability *first* so you actually get 10 usable results (and when a filter is super rare, DBs **oversample** — grab top 100 first — so HNSW shortcuts stay fast).
 
 <details>
 <summary><strong>Syntax 2: Vector DB Storage & Pre-Filtering (ChromaDB)</strong></summary>
@@ -174,6 +121,26 @@ print(hits["ids"][0], hits["documents"][0])
 > Do **not** mix Chroma's default vectors with vectors from another embedding model — pass `embeddings=[...]` consistently if using your own model.
 
 </details>
+
+</details>
+
+<details>
+<summary><strong>3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking</strong></summary>
+
+Meaning search misses exact codes like `ERR-9021`, while keyword search misses paraphrases like *"worker lagging behind."* Production RAG runs **both**, merges their rankings fairly (**RRF**), then uses a smarter second reader (**Re-Ranker**) before calling the LLM.
+
+```mermaid
+flowchart TD
+    Q(["User Query: 'ERR-9021 replica lag'"])
+    Q -->|"Exact code match"| BM25["Sparse BM25 Search (Top 50)"]
+    Q -->|"Meaning match"| DENSE["Dense Vector Search (Top 50)"]
+    BM25 --> RRF{{"RRF Merge (k=60)<br/>Combines rank positions"}}
+    DENSE --> RRF
+    RRF -->|"Top 20 candidates"| RR["Cross-Encoder Re-Ranker<br/>(Reads query + chunk together)"]
+    RR -->|"Top 3-5 best chunks"| LLM(["Send to LLM"])
+```
+
+**Simple analogy:** Think of a **hiring funnel** — fast scanners pull 50 resumes each, **RRF** combines both lists by **rank order** (so BM25's `0–25` score and Cosine's `0–1` score never clash), and the slower **Re-Ranker** carefully interviews only the top 20. Sending the top 3–5 gems to the LLM cuts token cost *and* stops noisy chunks from confusing the answer.
 
 <details>
 <summary><strong>Syntax 3: Sparse Keyword Search (BM25)</strong></summary>
@@ -273,5 +240,41 @@ top_5_for_llm = reranked[:5]
 ```
 
 > Never run a Cross-Encoder over 100k chunks — use fast bi-encoder/BM25 first to cut down to **Top-20**, then re-rank to **Top-5**. Next step: [03 — Prompts, Structured JSON & Production RAG](03_prompts_structured_outputs_and_rag.md).
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Reference: Index Benchmarks, Vector RAM Sizing, RRF Math & Two-Stage Specs</strong></summary>
+
+#### Index Benchmark Matrix
+| Index Type | Query Latency | Recall | Build Time | RAM Footprint |
+| :--- | :--- | :--- | :--- | :--- |
+| **Flat (Exact)** | `O(N)` slow at scale | **100%** | Instant | Low (vectors only) |
+| **IVFFlat** | `O(k × N/C)` | 90–95% | Medium (K-Means) | Medium (+ centroids) |
+| **HNSW** | `O(log N)` (<5ms) | **97–99.5%** | High (graph build) | High (+30–35% edges) |
+
+#### Quantization & Vector RAM Sizing
+Formula: `RAM (GB) = (N × D × BytesPerDim × 1.35) / 10^9` *(1.35 = HNSW edge overhead)*
+
+Example for **1,000,000 vectors × 1,536 dims**:
+| Quantization | Bytes / Dim | RAM Drop | Total HNSW RAM | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **FP32** (baseline) | `4.0` | 0% | `~7.7–8.0 GB` | Full precision |
+| **SQ8** (8-bit scalar) | `1.0` | **75%** | `~1.93 GB` | `<1%` recall loss (sweet spot) |
+| **PQ** (product codes) | `~0.5` | **85–90%** | `~0.9–1.2 GB` | Sub-vector centroid IDs |
+| **BQ** (1-bit binary) | `0.125` | **96.8%** | `~0.25 GB` | Hamming distance; huge scale |
+
+#### RRF & Two-Stage Retrieval Specs
+- **RRF formula**: `RRF(d) = 1 / (60 + rank_bm25(d)) + 1 / (60 + rank_dense(d))` (`k = 60` prevents rank-1 outliers from dominating).
+- **Stage 1 Bi-Encoder**: Independent `E(Query)`, `E(Chunk)` · `100,000+ cand/s` · `<20ms` · narrows to **Top-100**.
+- **Stage 2 Cross-Encoder**: Joint `[CLS] Query [SEP] Chunk` cross-attention · `50–200 cand/s` · `~50ms` · filters to **Top-5**.
+
+#### Phase 2 Production Traps
+- **Post-filter starvation**: Top-K then `WHERE tenant_id` yields 0 rows → use single-stage **filtered HNSW** / pre-filter.
+- **Unnormalized dot product**: Vector magnitude skews rankings toward long docs → L2-normalize all vectors.
+- **Model mixing poison**: Combining v2 and v3 1536d vectors in one index → tag with `model_id` and backfill on upgrades.
+- **HNSW tuning knobs**: Raise `efConstruction` for higher index recall (slower build); raise `efSearch` at query time for recall-vs-latency tuning.
 
 </details>

@@ -4,7 +4,8 @@ Visual-first guide to the production layer beyond basic RAG and prompts: fixed t
 
 ---
 
-## 1. Fixed Token Budget Slices (Prevent Overflow & Lost-in-the-Middle)
+<details>
+<summary><strong>1. Fixed Token Budget Slices (Prevent Overflow & Lost-in-the-Middle)</strong></summary>
 
 "Bigger context windows" do not fix messy prompts — stuffing 200k tokens into an LLM raises cost, slows Time-to-First-Token, and degrades recall on facts buried in the middle. Always divide the window into fixed slices and treat **history** as the only elastic buffer.
 
@@ -19,9 +20,10 @@ block-beta
 
 Count tokens with the real tokenizer *before* calling the model, never by `len(text)`, and never skip the **answer reserve** — if input eats the full window, the reply truncates mid-JSON. Place critical rules and the user's question at the **start and end** edges where transformer attention is strongest, keeping bulk retrieved text in the middle.
 
----
+</details>
 
-## 2. Three Memory Layers & Stopping Summary Drift
+<details>
+<summary><strong>2. Three Memory Layers & Stopping Summary Drift</strong></summary>
 
 Putting every remembered detail inside one rolling chat summary causes **summary drift** — names, order IDs, and dollar amounts quietly round off after a few compactions. Split memory into three distinct stores by lifetime so durable facts never get rewritten by prose compression.
 
@@ -37,9 +39,10 @@ flowchart TD
 
 Update your running summary by **appending new facts without rewriting old ones**, and store exact IDs, deadlines, and user rules in a structured **Profile** schema (`Pydantic` / DB row). For bulky tool outputs (raw JSON dumps, stack traces), prune or truncate old payloads before compacting — tool noise usually accounts for more wasted tokens than chat messages.
 
----
+</details>
 
-## 3. Keep the Prompt Prefix Cacheable (Lower Cost & Latency)
+<details>
+<summary><strong>3. Keep the Prompt Prefix Cacheable (Lower Cost & Latency)</strong></summary>
 
 LLM providers cache matching prompt prefixes from token 0 and charge drastically less for cache hits. Putting a live timestamp, random UUID, or changing user snippet near the top silently invalidates the entire cache for every call.
 
@@ -52,9 +55,10 @@ flowchart LR
 
 Always order context **most-stable → most-volatile**, left to right, and use **soft + hard compaction thresholds**: below the soft limit just answer; between soft and hard, answer first then compact in the background so users never watch a spinner. Only trigger blocking compaction when tokens cross the hard ceiling.
 
----
+</details>
 
-## 4. MCP vs. A2A (Two Complementary Standards)
+<details>
+<summary><strong>4. MCP vs. A2A (Two Complementary Standards)</strong></summary>
 
 Newer agent systems often mix up **MCP (Model Context Protocol)** and **A2A (Agent-to-Agent Protocol)**. They solve two completely different hops: MCP connects *one agent to its tools and data*, while A2A lets *separate agents discover and collaborate with each other* across teams or clouds.
 
@@ -68,9 +72,10 @@ flowchart LR
 
 Use **MCP** whenever you want to plug a database, API, or internal service into any agent once instead of writing custom wrappers per framework. Use **A2A** only when two autonomous agents owned by different teams or platforms need to negotiate tasks over HTTP without exposing each other's internal prompts, memory, or tool credentials.
 
----
+</details>
 
-## 5. AgentOps: Trajectory Evaluation (Stop "Vibe-Testing")
+<details>
+<summary><strong>5. AgentOps: Trajectory Evaluation (Stop "Vibe-Testing")</strong></summary>
 
 Checking only an agent's *final text answer* misses catastrophic middle steps — like calling the wrong tool three times, retrying a refund without an idempotency key, or stalling in a hand-off loop. Production **AgentOps** grades both the **final outcome** and the full **execution trajectory**.
 
@@ -85,6 +90,8 @@ flowchart TD
 ```
 
 Measure memory retention with **planted-fact probes** (mention a number at turn 3, run 40+ filler turns, then assert exact recall) instead of guessing if compaction works. Pair every side-effecting tool with an **idempotency key** so retries never duplicate charges or tickets, and add **cycle/deadlock detection** plus durable **checkpointing** for long-running workflows.
+
+</details>
 
 <details>
 <summary><strong>Reference: Context Engineering Scale Guide & Failure Checklist</strong></summary>

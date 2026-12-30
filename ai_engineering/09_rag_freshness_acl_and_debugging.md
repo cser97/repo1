@@ -4,7 +4,8 @@ Visual-first guide to the silent failures that break mature RAG systems after la
 
 ---
 
-## 1. Keep Vector Indexes Fresh (Sync Deletes & Updates)
+<details>
+<summary><strong>1. Keep Vector Indexes Fresh (Sync Deletes & Updates)</strong></summary>
 
 A vector index is just a **cache of your source docs** — if you only append new files and never handle updates or deletes, users keep getting outdated policies and ghost answers months after a document is retired.
 
@@ -19,9 +20,10 @@ flowchart LR
 
 Store a stable **`doc_id`**, **`content_hash`**, and **`updated_at`** on every chunk so unchanged documents cost `$0` to re-embed on nightly syncs. Always **delete old chunks for a `doc_id` before (or atomically with) upserting** a revised version — otherwise shorter revisions leave orphan tail chunks behind that poison search results.
 
----
+</details>
 
-## 2. Enforce Access Control (ACL / RBAC) *Before* Retrieval
+<details>
+<summary><strong>2. Enforce Access Control (ACL / RBAC) <em>Before</em> Retrieval</strong></summary>
 
 Never retrieve top-5 chunks globally and ask the LLM *"don't share confidential HR data"* — that leaks secrets both in context and via clever prompt injection. Security filtering belongs inside the **search query itself**, *before* a single chunk reaches the prompt.
 
@@ -35,9 +37,10 @@ flowchart TD
 
 Mirror source document permissions (`allowed_groups`, `tenant_id`, `classification`) into chunk metadata at ingestion time and update them whenever folder access changes. Filtering **pre-retrieval** guarantees unauthorized chunks never enter the LLM context window — and keeps retrieval fast because blocked documents never consume top-K slots.
 
----
+</details>
 
-## 3. Wrong-Answer Debugging Playbook (Walk Backwards)
+<details>
+<summary><strong>3. Wrong-Answer Debugging Playbook (Walk Backwards)</strong></summary>
 
 When a RAG answer is wrong, guessing random prompt tweaks wastes days. Always isolate **ingestion vs. retrieval vs. reranking vs. generation** in four fast checks from the bottom up.
 
@@ -52,7 +55,7 @@ flowchart TD
 
 Walk backwards **every single time**: if the evidence never entered **top-50**, no prompt rewrite or bigger LLM on Earth can magically rescue it. Once the chunk *is* in **top-5**, check whether the error is **contradictory stale chunks** (freshness bug) or **model disobedience** (grounding prompt / `temp=0.0` bug) and lock the case into your golden eval suite so it never regresses.
 
----
+</details>
 
 <details>
 <summary><strong>Reference: Pre-Launch RAG Operations Checklist</strong></summary>

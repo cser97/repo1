@@ -33,6 +33,8 @@ flowchart TD
 
 **Why this matters in production:** Rasterizing a 500-page scanned PDF into RAM at once will **OOM-kill** your ingestion container, so stream pages with a generator and call `PIL.close()` after every page. Always run **4-step hygiene** (Unicode `NFKD` normalize, strip ASCII control chars, collapse spaces, cap `\n{3,}`) before masking PII.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax 1: PDF & OCR Extraction (pypdf, pdfplumber, EasyOCR)</strong></summary>
 
@@ -138,7 +140,11 @@ def estimate_cost_usd(text: str, price_per_1m_tokens: float) -> float:
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Chunking Strategies Trade-Off</strong></summary>
@@ -155,6 +161,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of chunking like making index cards for an exam — a card that is **too tiny** loses the sentence right before it that explains "it" or "that policy," while a card that is **too huge** forces the search engine to average five unrelated topics into one vague vector. **Recursive splitting with 10–15% overlap** is the safest default because it prefers natural paragraph breaks and repeats a short bridge of text across neighbors so key facts aren't severed at the seam.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 4: Chunking Strategies (Fixed, Recursive, Section & Semantic)</strong></summary>
@@ -230,7 +238,11 @@ def chunk_semantic(sentences: List[str], embeddings: np.ndarray, min_sim: float 
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Dense vs Sparse Vectors & Similarity Metrics</strong></summary>
@@ -256,6 +268,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** The #1 silent bug in RAG apps is upgrading your **online** embedding model without re-embedding the **offline** database — numbers from two different embedding models don't speak the same coordinate system, so search accuracy quietly collapses to random noise. When comparing dense vectors, default to **Cosine Similarity** (which measures angle, not raw length) so a crisp 2-sentence answer isn't penalized against a rambling 10-sentence chunk.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 5: Vectorization (Dense + Sparse) & Cosine Similarity</strong></summary>
@@ -299,7 +313,11 @@ print("Sparse scores:", np.round(sparse_scores, 3))
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Token Sizing, Chunking Matrix, Similarity Math & Traps</strong></summary>

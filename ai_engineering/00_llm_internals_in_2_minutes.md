@@ -21,6 +21,8 @@ flowchart LR
 
 </details>
 
+---
+
 <details>
 <summary><strong>2. How Sampling Controls Predictability (<code>Temperature</code> & <code>Top-P</code>)</strong></summary>
 
@@ -37,6 +39,8 @@ Use **`temperature = 0.0`** for SQL, JSON schemas, classification, and tool call
 
 </details>
 
+---
+
 <details>
 <summary><strong>3. Standard Models vs. Reasoning Models (Hidden Thinking Tokens)</strong></summary>
 
@@ -51,6 +55,8 @@ flowchart LR
 Never route simple classification, FAQ lookups, or formatting to a reasoning model — you pay **both** higher TTFT (users wait while it thinks silently) and hidden output-token charges. Reserve reasoning models strictly for ambiguous multi-step bugs, architecture trade-offs, or complex planning, and handle everything else with a fast standard model (`Flash` / small SLM).
 
 </details>
+
+---
 
 <details>
 <summary><strong>4. Quick Interview Cheat Table</strong></summary>

@@ -22,6 +22,8 @@ Store a stable **`doc_id`**, **`content_hash`**, and **`updated_at`** on every c
 
 </details>
 
+---
+
 <details>
 <summary><strong>2. Enforce Access Control (ACL / RBAC) <em>Before</em> Retrieval</strong></summary>
 
@@ -38,6 +40,8 @@ flowchart TD
 Mirror source document permissions (`allowed_groups`, `tenant_id`, `classification`) into chunk metadata at ingestion time and update them whenever folder access changes. Filtering **pre-retrieval** guarantees unauthorized chunks never enter the LLM context window — and keeps retrieval fast because blocked documents never consume top-K slots.
 
 </details>
+
+---
 
 <details>
 <summary><strong>3. Wrong-Answer Debugging Playbook (Walk Backwards)</strong></summary>
@@ -56,6 +60,8 @@ flowchart TD
 Walk backwards **every single time**: if the evidence never entered **top-50**, no prompt rewrite or bigger LLM on Earth can magically rescue it. Once the chunk *is* in **top-5**, check whether the error is **contradictory stale chunks** (freshness bug) or **model disobedience** (grounding prompt / `temp=0.0` bug) and lock the case into your golden eval suite so it never regresses.
 
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Pre-Launch RAG Operations Checklist</strong></summary>

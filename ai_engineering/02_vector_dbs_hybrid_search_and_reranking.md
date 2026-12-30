@@ -32,6 +32,8 @@ flowchart TD
 
 **Why it matters:** You cross millions of chunks in a few big hops instead of checking every row — returning matches in **<10ms**. The only price is **~30–35% extra RAM** to store those shortcut links.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax 1: Vector Index with FAISS (Flat Exact vs HNSW Shortcut)</strong></summary>
 
@@ -66,7 +68,11 @@ hnsw_scores, hnsw_ids = hnsw.search(query_vec, k=5)
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Pre-Filtering vs Post-Filtering Trap</strong></summary>
@@ -81,6 +87,8 @@ flowchart TD
 ```
 
 **Simple analogy:** Imagine grabbing the 10 nearest books *first*, then throwing out 8 because they're checked out — you walk away with 2 books even though 500 available ones exist (**filter starvation**). **Pre-filtering** checks availability *first* so you actually get 10 usable results (and when a filter is super rare, DBs **oversample** — grab top 100 first — so HNSW shortcuts stay fast).
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 2: Vector DB Storage & Pre-Filtering (ChromaDB)</strong></summary>
@@ -122,7 +130,11 @@ print(hits["ids"][0], hits["documents"][0])
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Hybrid Search (RRF) & Cross-Encoder Re-Ranking</strong></summary>
@@ -141,6 +153,8 @@ flowchart TD
 ```
 
 **Simple analogy:** Think of a **hiring funnel** — fast scanners pull 50 resumes each, **RRF** combines both lists by **rank order** (so BM25's `0–25` score and Cosine's `0–1` score never clash), and the slower **Re-Ranker** carefully interviews only the top 20. Sending the top 3–5 gems to the LLM cuts token cost *and* stops noisy chunks from confusing the answer.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 3: Sparse Keyword Search (BM25)</strong></summary>
@@ -243,7 +257,11 @@ top_5_for_llm = reranked[:5]
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Index Benchmarks, Vector RAM Sizing, RRF Math & Two-Stage Specs</strong></summary>

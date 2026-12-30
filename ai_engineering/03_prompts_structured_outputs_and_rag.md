@@ -22,6 +22,8 @@ flowchart TD
 
 **Why this matters in production:** Setting `temperature = 0` cuts randomness sharply, though distributed GPU math means outputs are *mostly* consistent rather than 100% bit-for-bit identical across API runs. Always use native **JSON Schema / Pydantic structured outputs** instead of begging the model in prose to "only return JSON" — otherwise one stray markdown backtick or polite "Here you go!" will crash your parser in production.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax 1: Roles, Temperature & Structured JSON Call</strong></summary>
 
@@ -80,7 +82,11 @@ Q: "{user_query}" ->"""
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Production Grounded RAG & Citation Lineage</strong></summary>
@@ -98,6 +104,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** LLMs suffer from **"Lost in the Middle"** attention drop — they remember facts placed at the very top and very bottom of a long prompt far better than facts buried in the middle, so always put your #1 chunk at the edges. Also, asking the model to *print* `[Doc, Page, ChunkID]` makes audits easy, **but** don't blindly trust the model to copy IDs cleanly — validate in code that every cited ID actually appeared in the retrieved list before displaying it as a clickable link.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 2: Grounded RAG Call + Citation Check</strong></summary>
@@ -143,7 +151,11 @@ print(answer if not fake_ids else f"Blocked fake citations: {fake_ids}")
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Corrective RAG (CRAG) vs Self-RAG</strong></summary>
@@ -163,6 +175,8 @@ flowchart TD
 **Why this matters in production:** Every extra grader and retry is another LLM call — which silently **doubles or triples your latency and token bill** if you run it on every casual question. Treat CRAG and Self-RAG like insurance: turn them on for high-stakes answers (compliance, medical, financial math) or only when initial search scores drop below a confidence threshold, while letting easy high-confidence hits take the fast path.
 
 > For the full side-by-side map of all 5 RAG architectures (Naive, Advanced, Modular, Agentic, GraphRAG), see [04 — RAG Architectures & Types](04_rag_architectures_and_types.md).
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax 3: CRAG Gate + Self-RAG Support Check</strong></summary>
@@ -201,7 +215,11 @@ def answer_with_safety_checks(question: str, chunks: List[Dict], top_score: floa
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Hyperparameters, CoT, CRAG Thresholds & Context Ordering</strong></summary>

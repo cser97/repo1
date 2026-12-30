@@ -24,6 +24,8 @@ sequenceDiagram
 
 **Why this matters in production:** Streaming doesn't make the *total* answer finish any faster — it just slashes **TTFT (Time-To-First-Token)** below ~300ms so the app *feels* instant, like watching someone type instead of waiting for an email. The classic production gotcha is using a **sync** HTTP client or forgetting to turn off reverse-proxy buffering (Nginx/APIM), which silently holds every chunk until the end and ruins the streaming experience.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax: FastAPI Real-Time SSE Token Streaming (<code>T10</code>)</strong></summary>
 
@@ -55,7 +57,11 @@ async def chat_stream(req: ChatReq):
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Inference Serving: Local Ollama vs Cloud vLLM</strong></summary>
@@ -71,6 +77,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of **Ollama** like a personal sedan (easy to start, great for one driver) and **vLLM** like a city bus built for dozens of riders at once. **vLLM's PagedAttention** works like OS virtual memory so the GPU stops wasting big contiguous slabs of VRAM on each user's chat history, and **continuous batching** slips new requests in mid-flight — letting one expensive cloud GPU serve far more users without stalling or OOMing.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Local SLMs via Ollama (<code>T9</code>)</strong></summary>
@@ -116,7 +124,11 @@ docker run --gpus all -p 8000:8000 \
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Prompting vs RAG vs Fine-Tuning (LoRA / QLoRA)</strong></summary>
@@ -132,6 +144,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** The biggest myth in applied AI is fine-tuning a model to "teach it your company PDFs" — facts baked into weights go **stale immediately**, cannot show source citations, and still hallucinate. Reserve **LoRA / QLoRA** (which freezes the giant base model and trains a tiny adapter layer) for *how* the model speaks (strict JSON dialects, brand tone, domain shorthand), and let **RAG** handle *what* it knows.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: LoRA / QLoRA Fine-Tuning Setup (<code>PEFT</code>, <code>T11</code>)</strong></summary>
@@ -158,7 +172,11 @@ model.print_trainable_parameters()
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>4. Automated Evaluation (RAG Triad / Ragas) & Tracing</strong></summary>
@@ -176,6 +194,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Splitting evaluation into **three separate scores** saves hours of blind debugging: low **Context Recall** means your *search/chunking* missed the right doc (fixing the prompt won't help), while high Recall with low **Faithfulness** means your *LLM hallucinated* despite holding the right doc. Keep in mind that LLM-as-a-judge graders cost money and have minor variance of their own, so run them on a curated golden dataset in CI and sample live traffic rather than scoring 100% of production calls.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Minimal RAG Triad Evaluation (<code>T13</code>)</strong></summary>
@@ -205,7 +225,11 @@ def evaluate_rag_triad(query: str, answer: str, contexts: list[str], gold_keywor
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: VRAM Sizing Math, LoRA Formula, Ragas Equations & Phase 6 Traps</strong></summary>

@@ -24,6 +24,8 @@ Error ERR-9021 occurs when the read replica falls more than 300 seconds behind t
 Full-time employees receive 20 paid vacation days per calendar year. Unused days up to 5 may roll over into the first quarter of next year.
 ```
 
+<blockquote>
+
 <details>
 <summary><strong>Output 1: Fixed-Size Window + Overlap (chunk_size=22 words, overlap=5 words)</strong></summary>
 
@@ -103,7 +105,11 @@ Resulting chunks:
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Part 2: Vector Indexing Walkthrough (Flat vs IVF vs HNSW)</strong></summary>
@@ -130,6 +136,8 @@ flowchart LR
     Q --> IVF["IVF (Buckets)<br/>Checks 3 centroids → 1 bucket (3 vectors)"]
     Q --> HNSW["HNSW (Shortcut Graph)<br/>Hops highway → street (~3-4 checks)"]
 ```
+
+<blockquote>
 
 <details>
 <summary><strong>1. Flat (Exact Search / Brute Force)</strong></summary>
@@ -216,5 +224,7 @@ flowchart LR
 > For FAISS Python code to run Flat and HNSW, see [02 — Syntax 1](02_vector_dbs_hybrid_search_and_reranking.md).
 
 </details>
+
+</blockquote>
 
 </details>

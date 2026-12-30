@@ -20,6 +20,8 @@ flowchart TD
 
 **Why this breaks in production:** Think of Naive RAG like doing `Ctrl+F` once and immediately answering from the first few paragraphs you see. It misses exact IDs or error codes (dense vectors blur rare tokens), drags noisy chunks straight into the prompt, and has zero safety check if the vector DB hands back junk.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax: Grounded Context Block & Refusal Prompt (Naive / Advanced RAG)</strong></summary>
 
@@ -57,7 +59,11 @@ def validate_citations(cited_ids: list[str], retrieved_chunks: list[dict]) -> li
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Advanced RAG (Query-Transform + Hybrid + Rerank)</strong></summary>
@@ -76,6 +82,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of hybrid search as casting a **wide net** with two fishermen (exact words + meaning), then using the reranker as a **strict inspector** who reads each candidate closely before letting it into the prompt. The trade-off is extra search latency from reranking, so always cap the candidate pool (e.g., top 20–50 into rerank, top 3–5 into the LLM).
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Query-Transformation RAG (Multi-Query / Expansion)</strong></summary>
@@ -96,7 +104,11 @@ def query_transform_rag(question: str, chunks: list[dict], expand_fn, hybrid_fn,
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Modular RAG (Adaptive Router, CRAG & Self-RAG)</strong></summary>
@@ -118,6 +130,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of Modular RAG like a **hospital triage desk** — simple colds go straight to a quick prescription, while risky cases get lab tests and a second opinion. The catch is cost and latency: every grader or retry adds another LLM call, so trigger CRAG and Self-RAG only when confidence scores drop or accuracy is critical.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Adaptive / Router RAG</strong></summary>
@@ -177,7 +191,11 @@ def self_rag(question: str, chunks: list[dict], retrieve_fn, generate_fn, critiq
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>4. Agentic RAG (Tool-Calling Loop)</strong></summary>
@@ -201,6 +219,8 @@ flowchart TD
 
 </details>
 
+---
+
 <details>
 <summary><strong>5. GraphRAG (Entity Graph & Multi-Hop Retrieval)</strong></summary>
 
@@ -216,6 +236,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of vector search as searching a book by *word vibe*, while GraphRAG follows the *index cross-references* between pages. The catch is **indexing cost and graph maintenance** — extracting and updating entity graphs is slower and pricier than plain embeddings, so reserve it for tangled cross-document or "whole dataset summary" questions.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Lightweight GraphRAG (Entity Extraction + Multi-Hop)</strong></summary>
@@ -252,7 +274,11 @@ def graph_hop_candidates(seed_entities: set[str], entity_to_chunks, adjacency, m
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>6. Quick Decision Table (Which RAG Type to Pick?)</strong></summary>

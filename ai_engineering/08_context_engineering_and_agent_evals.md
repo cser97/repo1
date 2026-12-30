@@ -22,6 +22,8 @@ Count tokens with the real tokenizer *before* calling the model, never by `len(t
 
 </details>
 
+---
+
 <details>
 <summary><strong>2. Three Memory Layers & Stopping Summary Drift</strong></summary>
 
@@ -41,6 +43,8 @@ Update your running summary by **appending new facts without rewriting old ones*
 
 </details>
 
+---
+
 <details>
 <summary><strong>3. Keep the Prompt Prefix Cacheable (Lower Cost & Latency)</strong></summary>
 
@@ -56,6 +60,8 @@ flowchart LR
 Always order context **most-stable → most-volatile**, left to right, and use **soft + hard compaction thresholds**: below the soft limit just answer; between soft and hard, answer first then compact in the background so users never watch a spinner. Only trigger blocking compaction when tokens cross the hard ceiling.
 
 </details>
+
+---
 
 <details>
 <summary><strong>4. MCP vs. A2A (Two Complementary Standards)</strong></summary>
@@ -73,6 +79,8 @@ flowchart LR
 Use **MCP** whenever you want to plug a database, API, or internal service into any agent once instead of writing custom wrappers per framework. Use **A2A** only when two autonomous agents owned by different teams or platforms need to negotiate tasks over HTTP without exposing each other's internal prompts, memory, or tool credentials.
 
 </details>
+
+---
 
 <details>
 <summary><strong>5. AgentOps: Trajectory Evaluation (Stop "Vibe-Testing")</strong></summary>
@@ -92,6 +100,8 @@ flowchart TD
 Measure memory retention with **planted-fact probes** (mention a number at turn 3, run 40+ filler turns, then assert exact recall) instead of guessing if compaction works. Pair every side-effecting tool with an **idempotency key** so retries never duplicate charges or tickets, and add **cycle/deadlock detection** plus durable **checkpointing** for long-running workflows.
 
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Context Engineering Scale Guide & Failure Checklist</strong></summary>

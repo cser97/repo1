@@ -21,6 +21,8 @@ flowchart TD
 
 </details>
 
+---
+
 <details>
 <summary><strong>2. ReAct Loop (<code>Thought → Action → Observation</code>)</strong></summary>
 
@@ -37,6 +39,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** The biggest misunderstanding about ReAct is thinking the *LLM executes the tool* — it doesn't; it only emits JSON asking your runtime to run a function, so **your code owns every permission and validation check**. When a tool fails, never crash the whole loop with a raw Python stack trace — return a short, clear error message as the next **Observation** so the model can fix its own bad parameter and retry cleanly.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Tool Registry Pattern</strong></summary>
@@ -123,7 +127,11 @@ print(resp.text)
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Supervisor-Worker Multi-Agent & Safe SQL/MCP Tools</strong></summary>
@@ -141,6 +149,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Don't jump to multi-agent teams on day one — every handoff between Supervisor and Worker adds extra LLM latency, token cost, and places where context can get dropped like a game of telephone. Start with one well-scoped agent, and split out workers only when distinct **security boundaries** (like separating read-only docs from write/SQL actions) or bloated tool counts actually demand it. *(And never rely on a prompt saying "don't run DELETE" — enforce read-only at the DB credential and **AST parser** layers.)*
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Supervisor -> Worker Handoff Pattern</strong></summary>
@@ -181,7 +191,11 @@ if __name__ == "__main__":
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>4. 3-Tier Safe SQL Execution Gatekeeper</strong></summary>
@@ -199,6 +213,8 @@ flowchart TD
 **Why this matters in production:** Think of this like a bank vault with three locks — even if a prompt injection tricks the LLM into writing `DELETE FROM orders`, the **AST parser** rejects it in Python before it ever touches the database, and the **read-only DB role** guarantees damage is impossible even if the parser has a bug. Always wrap tool outputs in strict data delimiters so injected text inside a customer comment can never hijack the next prompt turn.
 
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Tool Calling Contract, Multi-Agent Patterns & Agent Traps</strong></summary>

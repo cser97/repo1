@@ -19,6 +19,8 @@ flowchart TD
 
 **Why this matters in production:** Think of it like taking meeting notes — you remember the last 2 minutes **word-for-word** (**sliding window**), while earlier decisions live as tight bullet points (**rolling summary**). The subtle catch is **summary drift**: if you repeatedly summarize a summary, tiny details like exact order IDs or dates slowly get rounded away, so save hard facts (IDs, user preferences, constraints) in structured JSON state rather than trusting prose summaries alone.
 
+<blockquote>
+
 <details>
 <summary><strong>Syntax: Sliding Window Conversation Memory</strong></summary>
 
@@ -33,7 +35,11 @@ def trim_history(messages: list[dict], max_turns: int = 6) -> list[dict]:
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>2. Defense-in-Depth Guardrails (Input → Tool → Output)</strong></summary>
@@ -50,6 +56,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Think of **defense-in-depth** like airport security — one locked door fails, so you layer checks so a mistake at layer 1 gets caught at layer 2. For real reliability, remember that **deterministic code beats LLM-based judges** for hard rules (regex/AST parsing, RBAC, human-in-the-loop approvals), while keeping an eye on latency since adding extra LLM safety classifiers at every hop can quietly add 400–800ms to every reply.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Read-Only SQL AST Guardrail (<code>sqlglot</code>)</strong></summary>
@@ -84,7 +92,11 @@ def cap_limit(query: str, max_limit: int = 100, dialect: str = "duckdb") -> str:
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>3. Semantic Caching & Smart Model Routing Gateway</strong></summary>
@@ -101,6 +113,8 @@ flowchart TD
 ```
 
 **Why this matters in production:** Watch out for **false cache hits** — "What is my *2025* balance?" and "What is my *2026* balance?" have sky-high cosine similarity even though the answer is completely different, so keep thresholds tight (`>= 0.95`), scope cache keys by `tenant_id`/user, and never semantically cache personalized or real-time queries. On cache misses, the **Smart Router** lets you reserve frontier GPUs for genuinely hard reasoning instead of burning quota on yes/no sorting.
+
+<blockquote>
 
 <details>
 <summary><strong>Syntax: Semantic Cache (Vector Similarity Threshold)</strong></summary>
@@ -158,7 +172,11 @@ def pick_model(query: str, needs_tools: bool = False) -> str:
 
 </details>
 
+</blockquote>
+
 </details>
+
+---
 
 <details>
 <summary><strong>Reference: Semantic Cache Distance Math & High-Availability Traps</strong></summary>
